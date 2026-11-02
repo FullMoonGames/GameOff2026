@@ -10,8 +10,9 @@ Theme for the jam is "SHIFT"
 - To balance out that, he also have a super power to "shift" time.
 - Shift the time to change sun's position to cast different shadows.
 - His mission is to save his captive master who is terminally ill.
-- Using too much of the forward time shift decreases our master's life time.
+- Using too much of the forward time shift makes our master age and decreases our master's life time.
 - Backward shift just reverses what has happened thus so far in that level.
+- So, too much back shift causes us to age and we loose our reflexes and speed.
 
 ### Idea2:
 - We play as a car with no breaks.
