@@ -12,16 +12,23 @@ import (
 )
 
 // Developer hooks, inert unless the env vars are set. They let a run be
-// scripted and screenshotted without a human at the keyboard:
+// scripted and screenshotted without a human at the keyboard. Debug runs use
+// default settings, are silent and never read or write the player's files.
 //
 //	GAMEOFF_SCRIPT="30:mom;60-90:left;100:dim"   frame[-frame]:action
 //	GAMEOFF_SHOT="120:out.png;200:out2.png"      frame:path (exits after the last)
+//	GAMEOFF_MENU=1                                start at the main menu, not in a run
+//	GAMEOFF_ROOM=3                                start the run at that room
 //
-// Actions: left right up down kick throw dim mom size force time fill.
+// Actions: left right up down kick throw dim mom size force time fill
+// modifier (hold shift) ceil (hold Q) floor (hold E) pause
+// and ui:up ui:down ui:left ui:right ui:select ui:back for the menus.
 var (
 	scriptEv = parseSpec(os.Getenv("GAMEOFF_SCRIPT"))
 	shotEv   = parseSpec(os.Getenv("GAMEOFF_SHOT"))
 )
+
+type debugState struct{}
 
 type specEntry struct {
 	from, to int
@@ -45,9 +52,24 @@ func parseSpec(s string) (out []specEntry) {
 	return
 }
 
-func debugUpdate(g *Game, in *game.Input) {
+func debugActive() bool {
+	return len(scriptEv) > 0 || len(shotEv) > 0 || os.Getenv("GAMEOFF_MENU") != ""
+}
+
+// debugStart drops straight into a run unless a menu screenshot was asked for.
+func debugStart(a *App) {
+	if debugActive() && os.Getenv("GAMEOFF_MENU") == "" {
+		sd := game.SaveData{}
+		if n, err := strconv.Atoi(os.Getenv("GAMEOFF_ROOM")); err == nil && n > 1 {
+			sd = game.SaveData{Room: n, HP: game.MaxHP, Energy: 3}
+		}
+		a.startRun(sd)
+	}
+}
+
+func debugUpdate(a *App, in *game.Input, ui *uiInput) {
 	for _, s := range scriptEv {
-		if g.frame < s.from || g.frame > s.to {
+		if a.frame < s.from || a.frame > s.to {
 			continue
 		}
 		switch s.arg {
@@ -73,15 +95,40 @@ func debugUpdate(g *Game, in *game.Input) {
 			in.Force = true
 		case "time":
 			in.Time = true
+		case "modifier":
+			in.Modifier = true
+		case "ceil":
+			in.SurfUp = true
+		case "floor":
+			in.SurfDown = true
 		case "fill":
-			g.world.Hero.Energy, g.world.Hero.Ult = game.MaxEnergy, game.MaxUlt
+			if a.world != nil {
+				h := a.world.Hero
+				h.Energy, h.Ult = game.MaxEnergy, game.MaxUlt
+			}
+		case "pause":
+			if a.scene == scPlay {
+				a.scene = scPause
+			}
+		case "ui:up":
+			ui.Up = true
+		case "ui:down":
+			ui.Down = true
+		case "ui:left":
+			ui.Left = true
+		case "ui:right":
+			ui.Right = true
+		case "ui:select":
+			ui.Select = true
+		case "ui:back":
+			ui.Back = true
 		}
 	}
 }
 
-func debugDraw(g *Game, screen *e.Image) {
+func debugDraw(a *App, screen *e.Image) {
 	for i, s := range shotEv {
-		if g.frame != s.from {
+		if a.frame != s.from {
 			continue
 		}
 		if f, err := os.Create(s.arg); err == nil {

@@ -11,18 +11,29 @@ import (
 
 var textBuf *ebiten.Image
 
-// bigText renders the debug font scaled up, centred on cx.
-func bigText(dst *ebiten.Image, s string, cx, y float64, scale float64, c color.RGBA) {
+// DrawText renders the debug font scaled up. x is the left edge, or the
+// centre when center is set. Lines longer than 85 characters are cut.
+func DrawText(dst *ebiten.Image, s string, x, y, scale float64, c color.RGBA, center bool) {
 	if textBuf == nil {
 		textBuf = ebiten.NewImage(512, 16)
+	}
+	if len(s) > 85 {
+		s = s[:85]
 	}
 	textBuf.Clear()
 	ebitenutil.DebugPrint(textBuf, s)
 	var op ebiten.DrawImageOptions
 	op.GeoM.Scale(scale, scale)
-	op.GeoM.Translate(cx-float64(len(s))*6*scale/2, y)
+	if center {
+		x -= float64(len(s)) * 6 * scale / 2
+	}
+	op.GeoM.Translate(x, y)
 	op.ColorScale.ScaleWithColor(c)
 	dst.DrawImage(textBuf, &op)
+}
+
+func bigText(dst *ebiten.Image, s string, cx, y float64, scale float64, c color.RGBA) {
+	DrawText(dst, s, cx, y, scale, c, true)
 }
 
 func (w *World) drawHUD(dst *ebiten.Image, pn *painter) {
@@ -90,8 +101,9 @@ func (w *World) drawHUD(dst *ebiten.Image, pn *painter) {
 	}
 
 	if h.Phased {
-		bar(ScreenW/2-80, ScreenH-70, 160, 8, h.phaseLeft/phaseDuration, colSky)
-		ebitenutil.DebugPrintAt(dst, "DIMENSION SHIFT", ScreenW/2-45, ScreenH-90)
+		msg := "DIMENSION SHIFT: " + h.Surf.String() + " - press 1 to leave"
+		ebitenutil.DebugPrintAt(dst, msg, ScreenW/2-len(msg)*3, ScreenH-90)
+		bar(ScreenW/2-80, ScreenH-70, 160, 8, h.Energy/MaxEnergy, colSky)
 	}
 	if w.TimeStop > 0 {
 		bar(ScreenW/2-120, ScreenH-70, 240, 8, w.TimeStop/4, colMauve)
@@ -101,7 +113,10 @@ func (w *World) drawHUD(dst *ebiten.Image, pn *painter) {
 	if w.bannerT > 0 {
 		bigText(dst, w.Banner, ScreenW/2, 150, 4, colText)
 	}
+	if w.Over {
+		bigText(dst, "ENTER: retry room    ESC: menu", ScreenW/2, 230, 2, colText)
+	}
 	ebitenutil.DebugPrintAt(dst,
-		"WASD/Arrows move   J kick (chain 3)   K throw   1 Dimension   2 Momentum   3 Size   4 Force   Space Time",
+		"1 Dimension (hold A/D/W/S/Q/E to pick the surface, Shift = aim at enemy)   2 Momentum   3 Size   4 Force   Space Time   Esc pause",
 		24, ScreenH-22)
 }

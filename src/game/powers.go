@@ -29,6 +29,7 @@ func (w *World) castMomentum() {
 	w.ring(h.Center(), 20, colTeal, 260, 3)
 	w.flashWith(0.1, colTeal.R, colTeal.G, colTeal.B)
 	w.floatText(h.Pos.Add(Vec3{0, 0, 100}), "MOMENTUM", colTeal)
+	w.sound(SndMomentum)
 }
 
 // castSize: a pocket coin balloons into a shield, loose tissue binds nearby enemies.
@@ -38,7 +39,7 @@ func (w *World) castSize() {
 	w.Shield.Pos.X = max(shieldMaxR, min(RoomW-shieldMaxR, w.Shield.Pos.X))
 	w.Shield.Pos.Y = max(30, min(RoomD-30, w.Shield.Pos.Y))
 	for _, e := range w.Enemies {
-		if e.Pos.Sub(h.Pos).FlatLen() < tissueRadius {
+		if !e.inWall() && e.Pos.Sub(h.Pos).FlatLen() < tissueRadius {
 			e.bound = 2.5
 			w.floatText(e.Pos.Add(Vec3{0, 0, e.Height + 30}), "BOUND", colWhite)
 		}
@@ -46,6 +47,7 @@ func (w *World) castSize() {
 	w.ring(h.Center(), 20, colYellow, 240, 3)
 	w.shake = max(w.shake, 5)
 	w.floatText(h.Pos.Add(Vec3{0, 0, 100}), "SIZE", colYellow)
+	w.sound(SndSize)
 }
 
 func (s *Shield) Update(w *World) {
@@ -55,6 +57,9 @@ func (s *Shield) Update(w *World) {
 	cy := s.R * 1.2
 
 	for _, e := range w.Enemies {
+		if e.inWall() || e.ejected {
+			continue
+		}
 		d := e.Pos.Sub(s.Pos)
 		d.Z = 0
 		l := d.FlatLen()
@@ -81,6 +86,7 @@ func (s *Shield) Update(w *World) {
 			n := w.addAura(20)
 			w.floatText(p.Pos, "BLOCK +"+strconv.Itoa(n), colYellow)
 			w.burst(p.Pos, 8, colYellow, 200, 3)
+			w.sound(SndBlock)
 		}
 	}
 }
@@ -100,12 +106,16 @@ func (w *World) castForce() {
 	w.gravDir = -1
 	w.FlipT = 3.2
 	for _, e := range w.Enemies {
+		if e.inWall() || e.ejected {
+			continue
+		}
 		e.Vel.Z = max(e.Vel.Z, 260)
 		e.airborne = true
 	}
 	w.shake = 16
 	w.flashWith(0.3, colMauve.R, colMauve.G, colMauve.B)
 	w.floatText(w.Hero.Pos.Add(Vec3{0, 0, 100}), "FORCE", colMauve)
+	w.sound(SndForce)
 }
 
 // castTime: world time stops. Everything the hero does is free until it resumes.
@@ -114,6 +124,7 @@ func (w *World) castTime() {
 	w.shake = 10
 	w.flashWith(0.7, 255, 255, 255)
 	w.banner("TIME SHIFT", 1.2)
+	w.sound(SndTime)
 }
 
 func (w *World) endTimeStop() {

@@ -88,7 +88,7 @@ func (p *Projectile) Update(w *World, dt float64) {
 
 func (p *Projectile) hitEnemies(w *World) {
 	for _, e := range w.Enemies {
-		if e.dead || p.hit[e] {
+		if e.dead || e.inWall() || p.hit[e] {
 			continue
 		}
 		if p.Pos.Sub(e.Pos).FlatLen() > e.Radius+p.Radius || p.Pos.Z < e.Pos.Z-8 || p.Pos.Z > e.Pos.Z+e.Height+8 {
@@ -101,8 +101,9 @@ func (p *Projectile) hitEnemies(w *World) {
 			e.bound = 1.8
 			w.floatText(e.Pos.Add(Vec3{0, 0, e.Height + 30}), "BOUND", colWhite)
 		}
-		w.gain(0.1, 2)
-		w.hitstop = max(w.hitstop, 0.03)
+		w.gain(0.15, 3)
+		w.sound(SndHit)
+		w.hitstop = max(w.hitstop, 0.02)
 		if !p.Pierce {
 			p.Life = 0
 			return
