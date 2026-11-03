@@ -9,5 +9,5 @@ import(
 )
 
 func MakeScene(screen *e.Image) {
-
+	// make the scene with tiles and objects(in future)
 }
