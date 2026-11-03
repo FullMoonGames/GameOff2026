@@ -1,65 +1,66 @@
 package main
 
 import (
-	"image/color"
-	
-	"fmt"
-
 	"log"
 
 	e "github.com/hajimehoshi/ebiten/v2"
-	eu "github.com/hajimehoshi/ebiten/v2/ebitenutil"
-	v "github.com/hajimehoshi/ebiten/v2/vector"
+	"github.com/hajimehoshi/ebiten/v2/inpututil"
 
-	"github.com/FullMoonGames/GameOff2026/entity"
+	"github.com/FullMoonGames/GameOff2026/game"
 )
 
-type Game struct{}
+type Game struct {
+	world *game.World
+	frame int
+}
+
+func readInput() game.Input {
+	var in game.Input
+	if e.IsKeyPressed(e.KeyA) || e.IsKeyPressed(e.KeyArrowLeft) {
+		in.MoveX--
+	}
+	if e.IsKeyPressed(e.KeyD) || e.IsKeyPressed(e.KeyArrowRight) {
+		in.MoveX++
+	}
+	if e.IsKeyPressed(e.KeyW) || e.IsKeyPressed(e.KeyArrowUp) {
+		in.MoveY--
+	}
+	if e.IsKeyPressed(e.KeyS) || e.IsKeyPressed(e.KeyArrowDown) {
+		in.MoveY++
+	}
+	in.Kick = inpututil.IsKeyJustPressed(e.KeyJ) || inpututil.IsKeyJustPressed(e.KeyZ)
+	in.Throw = inpututil.IsKeyJustPressed(e.KeyK) || inpututil.IsKeyJustPressed(e.KeyX)
+	in.Dimension = inpututil.IsKeyJustPressed(e.Key1)
+	in.Momentum = inpututil.IsKeyJustPressed(e.Key2)
+	in.Size = inpututil.IsKeyJustPressed(e.Key3)
+	in.Force = inpututil.IsKeyJustPressed(e.Key4)
+	in.Time = inpututil.IsKeyJustPressed(e.KeySpace) || inpututil.IsKeyJustPressed(e.Key5)
+	in.Restart = inpututil.IsKeyJustPressed(e.KeyEnter)
+	return in
+}
 
 func (g *Game) Update() error {
-	updateEn()
+	in := readInput()
+	debugUpdate(g, &in)
+	g.world.Update(in)
+	g.frame++
 	return nil
 }
 
 func (g *Game) Draw(screen *e.Image) {
-	screen.Fill(color.RGBA{17, 17, 27, 255})
-
-	var r float32 = 10
-	clr := color.RGBA{R: 243, G: 139, B: 168, A: 255} // Red
-	
-	// Draw the filled circle
-	v.FillCircle(screen, float32(en.GetPos().X), float32(en.GetPos().Y), r, clr, true)
-	
-	string := fmt.Sprintf("X: %d, Y: %d, Z: %d", en.GetPos().X, en.GetPos().Y, en.GetPos().Z)
-	eu.DebugPrint(screen, string)
+	g.world.Draw(screen)
+	debugDraw(g, screen)
 }
 
-func (g *Game) Layout(outsideWidth, outsideHeight int) (screenWidth, screenHeight int) {
-	return e.WindowSize()
+func (g *Game) Layout(outsideWidth, outsideHeight int) (int, int) {
+	return game.ScreenW, game.ScreenH
 }
 
-var en entity.Entity = entity.Entity{}
 func main() {
-	en.Init(10, 10, 3, 2, 4, 6)
-	e.SetWindowSize(640, 480)
-	e.SetWindowTitle("Hello, World!")
+	e.SetWindowSize(game.ScreenW, game.ScreenH)
+	e.SetWindowTitle("GameOff 2026 - SHIFT")
 	e.SetWindowResizingMode(e.WindowResizingModeEnabled)
-	if err := e.RunGame(&Game{}); err != nil {
+	if err := e.RunGame(&Game{world: game.NewWorld()}); err != nil {
 		log.Fatal(err)
-	}
-}
-
-func updateEn() {
-	if(e.IsKeyPressed(e.KeyArrowUp)){
-		en.MoveDel(0, -5, 0)
-	}
-	if(e.IsKeyPressed(e.KeyArrowLeft)){
-		en.MoveDel(-5, 0, 0)
-	}
-	if(e.IsKeyPressed(e.KeyArrowDown)){
-		en.MoveDel(0, 5, 0)
-	}
-	if(e.IsKeyPressed(e.KeyArrowRight)){
-		en.MoveDel(5, 0, 0)
 	}
 }
