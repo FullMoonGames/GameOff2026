@@ -110,7 +110,7 @@ func TestChooseSurface(t *testing.T) {
 		{"up key -> back wall", Input{MoveY: -1}, mid, SurfBack},
 		{"left key -> left wall", Input{MoveX: -1}, mid, SurfLeft},
 		{"right key -> right wall", Input{MoveX: 1}, mid, SurfRight},
-		{"down key -> floor", Input{MoveY: 1}, mid, SurfFloor},
+		{"down key -> front", Input{MoveY: 1}, mid, SurfFront},
 		{"Q -> ceiling", Input{SurfUp: true}, mid, SurfCeiling},
 		{"E -> floor", Input{SurfDown: true}, mid, SurfFloor},
 		{"side key beats up key", Input{MoveX: 1, MoveY: -1}, mid, SurfRight},
@@ -134,6 +134,7 @@ func TestPhasedHeroOnlyMovesInsideSurface(t *testing.T) {
 		SurfRight:   func(p Vec3) float64 { return p.X },
 		SurfCeiling: func(p Vec3) float64 { return p.Z },
 		SurfFloor:   func(p Vec3) float64 { return p.Z },
+		SurfFront:   func(p Vec3) float64 { return p.Y },
 	}
 	moves := []Input{{MoveX: 1}, {MoveX: -1}, {MoveY: 1}, {MoveY: -1}, {MoveX: 1, MoveY: -1}}
 	for surf, axis := range pinned {
@@ -152,6 +153,8 @@ func TestPhasedHeroOnlyMovesInsideSurface(t *testing.T) {
 			in.SurfUp = true
 		case SurfFloor:
 			in.SurfDown = true
+		case SurfFront:
+			in.MoveY = 1
 		}
 		step(w, 1, in)
 		if !w.Hero.Phased || w.Hero.Surf != surf {
@@ -207,17 +210,22 @@ func TestDimensionStayIsEnergyLimitedNotFixed(t *testing.T) {
 	}
 }
 
-func TestDimensionShiftOnEnemyEjectsIntoOthers(t *testing.T) {
+func TestSpaceShiftGrabsConeAndEjectsIntoOthers(t *testing.T) {
 	w, a := arena(Melee)
-	b := newEnemy(Melee, Vec3{X: a.Pos.X + 200, Y: a.Pos.Y}, 1)
+	w.Hero.Facing = Vec3{X: 1}
+	// b is behind the hero, outside the cone, so a is fired at it.
+	b := newEnemy(Melee, Vec3{X: w.Hero.Pos.X - 200, Y: w.Hero.Pos.Y}, 1)
 	a.cd, b.cd = 99, 99
 	w.Enemies = []*Enemy{a, b}
 	w.Hero.Energy = 2
 	hpB, aura := b.HP, w.Aura
 
-	step(w, 1, Input{Dimension: true, Modifier: true, MoveY: -1})
-	if !a.inWall() {
-		t.Fatal("nearest enemy should be sucked into the wall")
+	step(w, 1, Input{Dimension: true, Modifier: true, MoveY: -1}) // W: into the back wall
+	if !a.inWall() || a.surf != SurfBack {
+		t.Fatal("the enemy ahead should be sucked into the back wall")
+	}
+	if b.inWall() {
+		t.Fatal("an enemy behind the hero is outside the shifted space")
 	}
 	hpA := a.HP
 	w.Hero.invuln = 99
@@ -237,13 +245,13 @@ func TestDimensionShiftOnEnemyEjectsIntoOthers(t *testing.T) {
 	}
 }
 
-func TestShiftOnEnemyNeedsTarget(t *testing.T) {
+func TestSpaceShiftWithNothingAheadSpendsNothing(t *testing.T) {
 	w, _ := arena(Melee)
 	w.Enemies = nil
 	w.Hero.Energy = 3
 	step(w, 1, Input{Dimension: true, Modifier: true})
 	if w.Hero.Energy < 3 || w.Hero.Phased {
-		t.Fatal("no target: nothing should be spent or entered")
+		t.Fatal("empty space: nothing should be spent, and the hero must not move")
 	}
 }
 

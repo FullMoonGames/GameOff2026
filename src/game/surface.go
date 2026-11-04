@@ -1,9 +1,8 @@
 package game
 
-import "math"
-
-// Surface is one of the five room faces a body can be pressed into by
-// dimension shift. The front (camera side) is open, so it is not one.
+// Surface is one of the six faces of the room a body can be pressed into by
+// dimension shift. The camera side is open on screen, but it still counts as
+// an invisible fourth wall so every compass direction has somewhere to go.
 type Surface int
 
 const (
@@ -13,10 +12,11 @@ const (
 	SurfRight
 	SurfCeiling
 	SurfFloor
+	SurfFront
 )
 
 func (s Surface) String() string {
-	return [...]string{"none", "back wall", "left wall", "right wall", "ceiling", "floor"}[s]
+	return [...]string{"none", "back wall", "left wall", "right wall", "ceiling", "floor", "front"}[s]
 }
 
 // Normal points from the surface into the room.
@@ -32,6 +32,8 @@ func (s Surface) Normal() Vec3 {
 		return Vec3{Z: -1}
 	case SurfFloor:
 		return Vec3{Z: 1}
+	case SurfFront:
+		return Vec3{Y: -1}
 	}
 	return Vec3{}
 }
@@ -55,6 +57,8 @@ func (s Surface) Snap(p Vec3, r, h float64) Vec3 {
 		return Vec3{cx, cy, RoomH - h}
 	case SurfFloor:
 		return Vec3{cx, cy, 0}
+	case SurfFront:
+		return Vec3{cx, RoomD, cz}
 	}
 	return p
 }
@@ -64,7 +68,7 @@ func (s Surface) Snap(p Vec3, r, h float64) Vec3 {
 // The component along the surface normal is always zero.
 func (s Surface) Slide(mx, my, d float64) Vec3 {
 	switch s {
-	case SurfBack:
+	case SurfBack, SurfFront:
 		return Vec3{X: mx * d, Z: -my * d}
 	case SurfLeft: // "left" runs toward the camera along this wall
 		return Vec3{Y: -mx * d, Z: -my * d}
@@ -81,6 +85,8 @@ func (s Surface) corners() [4]Vec3 {
 	switch s {
 	case SurfBack:
 		return [4]Vec3{{0, 0, 0}, {RoomW, 0, 0}, {RoomW, 0, RoomH}, {0, 0, RoomH}}
+	case SurfFront:
+		return [4]Vec3{{0, RoomD, 0}, {RoomW, RoomD, 0}, {RoomW, RoomD, RoomH}, {0, RoomD, RoomH}}
 	case SurfLeft:
 		return [4]Vec3{{0, 0, 0}, {0, RoomD, 0}, {0, RoomD, RoomH}, {0, 0, RoomH}}
 	case SurfRight:
@@ -98,6 +104,8 @@ func (s Surface) frame(pos, facing Vec3, h float64) (origin, eu, ev Vec3) {
 	switch s {
 	case SurfBack:
 		return Vec3{pos.X, 0, pos.Z}, Vec3{X: 1}, Vec3{Z: 1}
+	case SurfFront:
+		return Vec3{pos.X, RoomD, pos.Z}, Vec3{X: 1}, Vec3{Z: 1}
 	case SurfLeft:
 		return Vec3{0, pos.Y, pos.Z}, Vec3{Y: 1}, Vec3{Z: 1}
 	case SurfRight:
@@ -126,10 +134,30 @@ func (s Surface) center(pos Vec3, h float64) Vec3 {
 	return Vec3{pos.X, pos.Y, pos.Z + h/2}
 }
 
-// chooseSurface picks the face to enter from the held direction keys:
-// A/D (or left/right) = left/right wall, W (up) = back wall, S (down) = floor,
-// Q = ceiling, E = floor. With no direction held, the nearest side or back wall.
+// chooseSurface picks the face to enter from the held keys:
+//
+//	Q = ceiling (up)   E = floor (down)
+//	W = back wall      S = front (toward the camera)
+//	A = left wall      D = right wall
+//
+// A side key beats W and S when held together. With nothing held, the nearest
+// of the back, left and right walls.
 func chooseSurface(in Input, pos Vec3) Surface {
+	if s := heldSurface(in); s != SurfNone {
+		return s
+	}
+	best, bd := SurfBack, pos.Y
+	if pos.X < bd {
+		best, bd = SurfLeft, pos.X
+	}
+	if RoomW-pos.X < bd {
+		best = SurfRight
+	}
+	return best
+}
+
+// heldSurface is the surface named by the held direction keys, or SurfNone.
+func heldSurface(in Input) Surface {
 	switch {
 	case in.SurfUp:
 		return SurfCeiling
@@ -142,16 +170,27 @@ func chooseSurface(in Input, pos Vec3) Surface {
 	case in.MoveY < 0:
 		return SurfBack
 	case in.MoveY > 0:
-		return SurfFloor
+		return SurfFront
 	}
-	best, bd := SurfBack, pos.Y
-	if pos.X < bd {
-		best, bd = SurfLeft, pos.X
-	}
-	if RoomW-pos.X < bd {
-		best = SurfRight
-	}
-	return best
+	return SurfNone
 }
 
-func sign(v float64) float64 { return math.Copysign(1, v) }
+// facingSurface is the wall a flat direction points at.
+func facingSurface(f Vec3) Surface {
+	switch {
+	case abs(f.X) > abs(f.Y) && f.X < 0:
+		return SurfLeft
+	case abs(f.X) > abs(f.Y):
+		return SurfRight
+	case f.Y < 0:
+		return SurfBack
+	}
+	return SurfFront
+}
+
+func abs(v float64) float64 {
+	if v < 0 {
+		return -v
+	}
+	return v
+}

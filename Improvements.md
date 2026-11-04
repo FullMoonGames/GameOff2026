@@ -1,4 +1,4 @@
-> **STATUS: IMPLEMENTED** (all 6 items) on branch `feature/improvements-pass-1`.
+> **STATUS: IMPLEMENTED** (all 8 items). Items 1 to 6 are on `feature/improvements-pass-1`; items 7 and 8 are on `feature/space-shift-momentum`.
 > Details, assumptions and test notes are in [Improvements_results.md](Improvements_results.md).
 > _Watermark: reviewed and implemented by Claude Code (Claude Sonnet 5.5), 2026-11-04._
 
@@ -10,6 +10,11 @@
 4. We need to increase the pace of combat - It should be fast enough to create excitement. No need for light based telegraphs and such. Just animate the hand/leg movements, bullets, etc.
 5. We need pause button, main menu as well - Start a new game, continue existing game, settings (key bindings), sound, etc.
 6. The dodge is always of fixed time - 1 second or 0.5 seconds after which the character automatically pops out of the 2d surface.
+
+Added from follow-up discussion (not in the original list):
+
+7. When dimension shift (skill 1) happens, there are three possibilities: the player goes into 2D, projectiles go into 2D, or enemies go into 2D. Momentum is preserved in all of them. A projectile that enters 2D keeps travelling in that plane (the component of its momentum along the plane) and follows its trajectory again when it ejects. Enemies are the same: if they had prior momentum they keep exerting it. To show this clearly, enemies get acceleration and deceleration. The hero does not need inertia ("he is literally a reality warper"); enemies are the ones that need it, because it lets players create combos.
+8. Dodge (dimension shift) moves to **Space**. Dodge + Shift + a direction shifts the space in front of the player in that direction: Q = up, W/A/S/D as the common directions, E = down.
 
 ---
 _Implemented with Claude Code (Claude Sonnet 5.5) on 2026-11-04. See [Improvements_results.md](Improvements_results.md)._

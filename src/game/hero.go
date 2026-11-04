@@ -16,7 +16,7 @@ const (
 	phaseMinStay = 0.5
 	phaseDrain   = 0.35
 
-	enemyShiftRange = 520.0
+	shiftRange = 520.0 // how far ahead the shifted space reaches
 )
 
 // The hero fights with whatever is lying around the lab.
@@ -100,7 +100,8 @@ func (h *Hero) Update(w *World, in Input) {
 	} else {
 		h.Pos.X += mx * heroSpeed * Dt
 		h.Pos.Y += my * heroSpeed * Dt
-		if h.Moving {
+		// While shifting the space ahead the direction keys pick the surface, not the aim.
+		if h.Moving && !in.Modifier {
 			h.Facing = Vec3{X: mx, Y: my}.FlatNorm()
 		}
 		h.Vel.Z -= Gravity * Dt
@@ -117,7 +118,7 @@ func (h *Hero) Update(w *World, in Input) {
 	if in.Dimension {
 		switch {
 		case in.Modifier:
-			h.shiftEnemy(w, in)
+			h.shiftSpace(w, in)
 		case h.Phased:
 			h.exitPhase(w)
 		case w.spend(CostDimension):
@@ -229,27 +230,57 @@ func (h *Hero) exitPhase(w *World) {
 	w.sound(SndFinisher)
 }
 
-// shiftEnemy aims dimension shift at the nearest enemy instead of the hero:
-// they are sucked into a surface and fired back out across the room.
-func (h *Hero) shiftEnemy(w *World, in Input) {
-	var target *Enemy
-	best := enemyShiftRange
+// inShiftCone reports whether p is in the space the hero is facing: a cone that
+// opens ahead of them. It is a little wider than the hero near their feet.
+func (h *Hero) inShiftCone(p Vec3) bool {
+	d := p.Sub(h.Pos)
+	f := d.X*h.Facing.X + d.Y*h.Facing.Y
+	if f < -30 || f > shiftRange {
+		return false
+	}
+	lateral := abs(d.X*-h.Facing.Y + d.Y*h.Facing.X)
+	return lateral <= 70+0.65*max(f, 0)
+}
+
+// shiftSpace is dimension shift aimed at the space in front of the hero
+// instead of the hero. Every enemy and projectile in that space is pressed into
+// the surface the held direction names (facing direction if none is held), and
+// each keeps the momentum it already had.
+func (h *Hero) shiftSpace(w *World, in Input) {
+	s := heldSurface(in)
+	if s == SurfNone {
+		s = facingSurface(h.Facing)
+	}
+	var enemies []*Enemy
 	for _, e := range w.Enemies {
-		if e.inWall() || e.dead {
-			continue
-		}
-		if d := e.Pos.Sub(h.Pos).FlatLen(); d < best {
-			target, best = e, d
+		if !e.dead && !e.inWall() && h.inShiftCone(e.Pos) {
+			enemies = append(enemies, e)
 		}
 	}
-	if target == nil {
-		w.floatText(h.Pos.Add(Vec3{0, 0, 100}), "NO TARGET", colRed)
+	var projs []*Projectile
+	for _, p := range w.Projs {
+		if !p.Inert && !p.inWall() && p.Life > 0 && h.inShiftCone(p.Pos) {
+			projs = append(projs, p)
+		}
+	}
+	if len(enemies)+len(projs) == 0 {
+		w.floatText(h.Pos.Add(Vec3{0, 0, 100}), "NOTHING THERE", colRed)
 		return
 	}
 	if !w.spend(CostDimension) {
 		return
 	}
-	target.enterSurface(w, chooseSurface(in, target.Pos))
+	for _, e := range enemies {
+		e.enterSurface(w, s)
+	}
+	for _, p := range projs {
+		p.enterSurface(s)
+	}
+	w.shiftFx = shiftFx{pos: h.Pos, facing: h.Facing, surf: s, t: shiftFxTime}
+	w.shake = max(w.shake, 4)
+	w.flashWith(0.1, colSky.R, colSky.G, colSky.B)
+	w.floatText(h.Pos.Add(Vec3{0, 0, 100}), "SPACE -> "+s.String(), colSky)
+	w.sound(SndPhaseIn)
 }
 
 func (h *Hero) kick(w *World) {

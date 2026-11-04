@@ -39,27 +39,28 @@ These are the defaults. Every action can be rebound in Settings (two keys per ac
 | WASD / arrow keys | Move. While in a surface you slide inside it only (see below) |
 | J (or Z) | Kick. Chain three for a launching finisher |
 | K (or X) | Throw a pen, coin or tissue (auto-aimed at the nearest enemy) |
-| 1 | Dimension shift (1 bar). Press again to leave early |
+| Space (or 1) | Dimension shift (1 bar), the dodge. Press again to leave early |
+| Hold Shift + Space | Dimension shift **the space in front of you** instead of yourself (enemies and projectiles) |
 | 2 | Momentum shift (2 bars) |
 | 3 | Size shift (3 bars) |
 | 4 | Force shift (4 bars) |
-| Space (or 5) | Time shift (needs a full ult gauge) |
-| Hold Shift + 1 | Dimension shift an **enemy** instead of yourself |
+| 5 (or R) | Time shift (needs a full ult gauge) |
 | Esc (or P) | Pause |
 | Enter | Retry the room after dying |
 
-**Choosing the surface:** hold a direction while pressing 1 to pick which face you enter.
+**Choosing the surface:** hold a direction while pressing Space to pick which face you (or the space ahead of you) go into.
 
 | Hold | Surface |
 |---|---|
 | A / Left | Left wall |
 | D / Right | Right wall |
 | W / Up | Back wall |
-| S / Down, or E | Floor |
+| S / Down | Front (the open camera side, treated as an invisible wall) |
+| E | Floor |
 | Q | Ceiling |
-| nothing | Nearest of the back, left and right walls |
+| nothing | Yourself: nearest of the back, left and right walls. Shifting the space: the wall you are facing |
 
-If you hold a side key and W together, the side wall wins. The same keys choose the surface when you shift an enemy.
+If you hold a side key and W or S together, the side wall wins. While Shift is held the direction keys only choose the surface; they do not turn you, so the shifted space stays where you were aiming.
 
 ## Current implementation
 
@@ -69,16 +70,18 @@ A playable vertical slice of the finalized idea below.
 - **Hero:** animated kick combo and throws, 100 HP, 5 energy bars and an ult gauge.
 - **Energy:** refills on hits, dodges, blocks and slowly over time. The ult gauge fills the same way, but not while time is stopped.
 - **Shifts**
-  - *Dimension:* press into any of the five surfaces (both side walls, back wall, ceiling, floor). You become a flat silhouette that can only slide inside that surface, cannot be hit, and counts attacks that would have landed as dodges. There is no fixed timer: you stay at least 0.5 s, are drained 0.35 bars per second, and pop out when you run dry or press 1 again. Leaving chain-strikes the nearest enemy. Hold **Shift** to aim it at the nearest enemy instead: they are sucked into the surface, then fired out at high speed toward the other enemies, dealing damage and scoring multiple aura per enemy hit.
+  - *Dimension (Space):* press into any of the six surfaces (left, right, back, front, ceiling, floor). You become a flat silhouette that can only slide inside that surface, cannot be hit, and counts attacks that would have landed as dodges. There is no fixed timer: you stay at least 0.5 s, are drained 0.35 bars per second, and pop out when you run dry or press Space again. Leaving chain-strikes the nearest enemy.
+  - *Dimension on the space ahead (Shift + Space + direction):* every enemy and projectile in a cone in front of you is pressed into the chosen surface. **Momentum is preserved**: each keeps the velocity it had along the surface and slides across it, and the speed it had into the surface comes back out when it is released. Enemies then fire out toward the other enemies with a boost on top, dealing damage that grows with their speed and scoring multiple aura per hit. Projectiles re-emerge on their original trajectory.
   - *Momentum:* incoming shots stall and drop. For 3 seconds thrown items are fast, piercing and hit 4x harder.
   - *Size:* a coin balloons into a shield that blocks shots and slams enemies. Nearby enemies are bound in tissue.
   - *Force:* gravity inverts for about 3 seconds, pinning enemies to the ceiling. When it ends they drop and take fall damage.
   - *Time:* the world freezes for 4 seconds and all powers are free. Hits taken during the freeze are stored and released when time resumes.
+- **Momentum:** enemies move on velocity with acceleration and deceleration, so knockback carries and fades, and lunges surge forward. The hero has no inertia and stops the instant you let go. Projectiles fly on a constant velocity.
 - **Enemies:** melee and ranged. Attacks are readable from body animation only (cocked fist, raised pistol, muzzle flash, bullet tracers), with no danger circles or laser lines. Clearing a room starts a harder one. Score is "aura", with a combo multiplier.
 - **Pace:** fast movement, short wind-ups, short hit-stop, and button presses made during hit-stop are buffered instead of dropped.
-- **Sound:** short synthesised effects (no audio files), with volume, mute and fullscreen in Settings.
+- **Sound:** short synthesised effects (no audio files), with volume, mute and fullscreen in Settings. If no working audio device is found, sound turns off and the game still runs.
 
-Not done yet: music, real art and fonts (text uses Ebitengine's debug font), more enemy types and room layouts, and using the other powers on enemies or terrain. Damage and cost numbers are untuned first guesses. See [Improvements.md](Improvements.md) for the request list and [Improvements_results.md](Improvements_results.md) for what was done about it.
+Not done yet: music, real art and fonts (text uses Ebitengine's debug font), more enemy types and room layouts, and using the other powers (momentum, size, force, time) on a shifted space or terrain. Damage, cost and momentum numbers are untuned first guesses. See [Improvements.md](Improvements.md) for the request list and [Improvements_results.md](Improvements_results.md) for what was done about it.
 
 ### Code layout
 
@@ -91,8 +94,8 @@ Not done yet: music, real art and fonts (text uses Ebitengine's debug font), mor
 | `src/debug.go` | Env-driven debug hooks (see below) |
 | `src/entity/` | `Vec3` and the base `Entity` |
 | `src/game/world.go` | Simulation state, rooms, checkpoints, damage and energy rules |
-| `src/game/surface.go` | The five surfaces: snapping, in-plane movement, surface choice |
-| `src/game/hero.go`, `enemy.go`, `projectile.go` | Actors |
+| `src/game/surface.go` | The six surfaces: snapping, in-plane movement, surface choice |
+| `src/game/hero.go`, `enemy.go`, `projectile.go` | Actors. Enemy momentum and the shift entry/exit rules live in `enemy.go` and `projectile.go` |
 | `src/game/powers.go` | The other four shifts and the shield |
 | `src/game/render.go`, `hud.go`, `fx.go` | Projection, drawing and limb animation, HUD, particles |
 | `src/game/*_test.go`, `src/app_test.go` | Headless tests for the mechanics, bindings, saves and sounds |

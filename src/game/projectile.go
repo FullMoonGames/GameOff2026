@@ -36,6 +36,11 @@ type Projectile struct {
 	dodged    bool
 	hit       map[*Enemy]bool
 	spin      float64
+
+	// Dimension shift: pressed into surf for holdLeft seconds, then released.
+	surf        Surface
+	holdLeft    float64
+	normalSpeed float64
 }
 
 func newHeroProjectile(kind ProjKind, from, dir Vec3, speed, dmg float64, fast bool) *Projectile {
@@ -54,11 +59,67 @@ func newBullet(from, dir Vec3, speed, dmg float64) *Projectile {
 	return p
 }
 
+// projectileHold is how long a shifted projectile travels inside a surface.
+const projectileHold = 0.6
+
+// inWall reports whether the projectile is pressed into a surface.
+func (p *Projectile) inWall() bool { return p.surf != SurfNone }
+
+// enterSurface presses the projectile into a surface. It keeps the part of its
+// velocity along the surface and slides on it with no drag; the speed it had
+// heading into the surface is remembered and comes back out on release.
+func (p *Projectile) enterSurface(s Surface) bool {
+	if p.Inert || p.Life <= 0 || p.inWall() {
+		return false
+	}
+	n := s.Normal()
+	p.normalSpeed = max(0, -p.Vel.Dot(n))
+	p.Vel = p.Vel.Sub(n.Scale(p.Vel.Dot(n)))
+	p.Pos = s.Snap(p.Pos, p.Radius, 0)
+	p.surf = s
+	p.holdLeft = projectileHold
+	return true
+}
+
+func (p *Projectile) updateInWall(dt float64) {
+	want := p.Pos.Add(p.Vel.Scale(dt))
+	np := p.surf.Snap(want, p.Radius, 0)
+	if np.X != want.X {
+		p.Vel.X = 0
+	}
+	if np.Y != want.Y {
+		p.Vel.Y = 0
+	}
+	if np.Z != want.Z {
+		p.Vel.Z = 0
+	}
+	p.Pos = np
+
+	p.holdLeft -= dt
+	if p.holdLeft > 0 {
+		return
+	}
+	// Re-emerge into the room: along-surface momentum kept, the speed that was
+	// going into the surface now pointing out of it.
+	n := p.surf.Normal()
+	p.Pos = p.Pos.Add(n.Scale(p.Radius + 3))
+	p.Vel = p.Vel.Add(n.Scale(p.normalSpeed))
+	if p.Vel.Len() < 40 { // a bullet that had no momentum left is spat out gently
+		p.Vel = n.Scale(260)
+	}
+	p.surf, p.normalSpeed = SurfNone, 0
+}
+
 func (p *Projectile) Update(w *World, dt float64) {
 	if dt == 0 {
 		return
 	}
 	p.spin += dt * 14
+	if p.inWall() {
+		p.Life -= dt
+		p.updateInWall(dt)
+		return
+	}
 	if p.Inert {
 		p.Life -= dt * 2
 		return
@@ -134,7 +195,7 @@ func (p *Projectile) hitHero(w *World) {
 // momentumShift rewrites the momentum of everything in flight: incoming shots
 // stall and fall out of the air, thrown items turn into fast piercing slugs.
 func (p *Projectile) momentumShift() {
-	if p.Inert {
+	if p.Inert || p.inWall() {
 		return
 	}
 	if p.FromHero {

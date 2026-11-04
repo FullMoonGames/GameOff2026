@@ -43,6 +43,7 @@ type World struct {
 	T       float64
 
 	checkpoint SaveData
+	shiftFx    shiftFx
 	pending    Input // edge presses buffered during hit-stop
 
 	// OnSound is called for every sound effect event (may be nil).
@@ -363,3 +364,12 @@ func (w *World) RetryRoom() {
 	sd.Energy = max(sd.Energy, 2)
 	w.load(sd)
 }
+
+// shiftFx is the brief cone of light showing which space a shift just grabbed.
+type shiftFx struct {
+	pos, facing Vec3
+	surf        Surface
+	t           float64
+}
+
+const shiftFxTime = 0.3

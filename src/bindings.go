@@ -44,9 +44,9 @@ var actionNames = [actCount]string{
 	ActSize:      "Size shift",
 	ActForce:     "Force shift",
 	ActTime:      "Time shift",
-	ActModifier:  "Aim shift at enemy (hold)",
-	ActCeiling:   "Shift into ceiling (hold)",
-	ActFloor:     "Shift into floor (hold)",
+	ActModifier:  "Shift the space ahead (hold)",
+	ActCeiling:   "Dimension: ceiling (hold)",
+	ActFloor:     "Dimension: floor (hold)",
 	ActPause:     "Pause",
 }
 
@@ -69,11 +69,11 @@ func defaultBindings() Bindings {
 	b[ActDown] = [2]e.Key{e.KeyS, e.KeyArrowDown}
 	b[ActKick] = [2]e.Key{e.KeyJ, e.KeyZ}
 	b[ActThrow] = [2]e.Key{e.KeyK, e.KeyX}
-	b[ActDimension] = [2]e.Key{e.Key1, keyNone}
+	b[ActDimension] = [2]e.Key{e.KeySpace, e.Key1}
 	b[ActMomentum] = [2]e.Key{e.Key2, keyNone}
 	b[ActSize] = [2]e.Key{e.Key3, keyNone}
 	b[ActForce] = [2]e.Key{e.Key4, keyNone}
-	b[ActTime] = [2]e.Key{e.KeySpace, e.Key5}
+	b[ActTime] = [2]e.Key{e.Key5, e.KeyR}
 	b[ActModifier] = [2]e.Key{e.KeyShiftLeft, e.KeyShiftRight}
 	b[ActCeiling] = [2]e.Key{e.KeyQ, keyNone}
 	b[ActFloor] = [2]e.Key{e.KeyE, keyNone}

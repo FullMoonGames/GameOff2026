@@ -77,6 +77,7 @@ func (w *World) updateFX() {
 		w.shake = 0
 	}
 	w.flash = max(0, w.flash-Dt*1.5)
+	w.shiftFx.t = max(0, w.shiftFx.t-Dt)
 }
 
 func itoa(n int) string { return strconv.Itoa(n) }
