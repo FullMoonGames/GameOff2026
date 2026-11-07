@@ -115,6 +115,7 @@ func (w *World) Draw(dst *ebiten.Image) {
 	dst.Fill(colBase)
 	pn.room(w)
 	pn.shiftCone(w)
+	pn.blitzThreads(w)
 
 	type item struct {
 		y  float64
@@ -124,7 +125,14 @@ func (w *World) Draw(dst *ebiten.Image) {
 	add := func(y float64, fn func()) { items = append(items, item{y, fn}) }
 
 	h := w.Hero
-	add(h.drawPos().Y, func() { pn.hero(h) })
+	if w.Blitz == nil {
+		add(h.drawPos().Y, func() { pn.hero(h) })
+	} else {
+		// During the 4D shift the hero is not in the room; his copies are.
+		for i, c := range w.Blitz.clones {
+			add(c.at.Y, func() { pn.blitzClone(w.Blitz, i, c) })
+		}
+	}
 	for _, e := range w.Enemies {
 		add(e.drawPos().Y, func() { pn.enemy(e) })
 	}
@@ -435,7 +443,7 @@ func (pn *painter) enemy(e *Enemy) {
 	pn.shadow(pos, e.Radius)
 
 	var a, b limb
-	lean := 0.0
+	lean, squash := 0.0, 1.0
 	gun := false
 	atk := e.atkDir
 	if atk == (Vec3{}) {
@@ -446,10 +454,11 @@ func (pn *painter) enemy(e *Enemy) {
 		switch e.state {
 		case stWindup:
 			// Cock the fist back and up.
-			p := 1 - e.timer/meleeWindup
-			a = lb(Vec3{-atk.X * 20 * p, -atk.Y * 20 * p, 24 * p})
-			b = lb(Vec3{atk.X * 12 * p, atk.Y * 12 * p, 8 * p})
-			lean = -atk.X * 10 * p
+			p := 1 - e.timer/max(minWindup, meleeWindup)
+			a = lb(Vec3{-atk.X * 26 * p, -atk.Y * 26 * p, 46 * p})
+			b = lb(Vec3{atk.X * 14 * p, atk.Y * 14 * p, 10 * p})
+			lean = -atk.X * 18 * p
+			squash = 1 + 0.12*p
 		case stStrike:
 			a = lb(Vec3{atk.X * 62, atk.Y * 62, 4})
 			b = lb(Vec3{-atk.X * 14, -atk.Y * 14, -8})
@@ -459,13 +468,24 @@ func (pn *painter) enemy(e *Enemy) {
 		}
 	case Ranged:
 		gun = true
-		aim := Vec3{h.Pos.X, h.Pos.Y, h.Pos.Z + h.Height*0.5}.Sub(pos.Add(Vec3{0, 0, e.Height * 0.65})).Norm()
+		target := h.Center()
+		if e.state == stWindup {
+			target = e.aim // locked a moment before firing
+		}
+		aim := target.Sub(pos.Add(Vec3{0, 0, e.Height * 0.65})).Norm()
 		switch {
 		case e.state == stWindup:
 			// Raise the pistol and two-hand it onto the target.
-			p := 1 - e.timer/rangedWindup
+			p := 1 - e.timer/max(minWindup, rangedWindup)
 			a = lb(aim.Scale(8 + 22*p))
 			b = lb(aim.Scale(6 + 12*p))
+			// The muzzle charges up and flashes white once the aim is locked.
+			mx, my, ms := pn.cam.project(pos.Add(Vec3{0, 0, e.Height * 0.8}).Add(aim.Scale(44)))
+			cc := colYellow
+			if e.timer <= aimLockTime {
+				cc = colWhite
+			}
+			vector.FillCircle(pn.dst, mx, my, float32((3+8*p)*ms), alpha(cc, 0.35+0.65*p), true)
 		case e.fireVis > 0:
 			a = lb(aim.Scale(6)) // recoil
 			b = lb(aim.Scale(4))
@@ -476,8 +496,11 @@ func (pn *painter) enemy(e *Enemy) {
 			a = lb(Vec3{aim.X * 14, aim.Y * 14, -14}) // low ready
 		}
 	}
+	if e.tell > 0 { // a quick pulse as the wind-up begins
+		body = mix(body, colWhite, e.tell/0.12*0.7)
+	}
 	pn.figure(figureSpec{pos: pos, height: e.Height, facing: toHero, walk: e.Walk, body: body, trim: trim,
-		squash: 1, flash: e.flash, lean: lean, handA: a, handB: b, gun: gun})
+		squash: squash, flash: e.flash, lean: lean, handA: a, handB: b, gun: gun})
 
 	x, y, s := pn.cam.project(pos)
 	sf := float32(s)
@@ -563,6 +586,12 @@ func (pn *painter) shield(s *Shield) {
 	x, y, sc := pn.cam.project(Vec3{s.Pos.X, s.Pos.Y, cy})
 	sf := float32(sc)
 	a := min(1, s.Life/0.5)
+	if sp := s.Vel.FlatLen(); sp > shieldMoving {
+		tail := s.Pos.Sub(s.Vel.FlatNorm().Scale(40 + sp*0.12))
+		x2, y2, _ := pn.cam.project(Vec3{tail.X, tail.Y, cy})
+		vector.StrokeLine(pn.dst, x2, y2, x, y, 40*sf, alpha(colYellow, 0.25*a), true)
+		vector.StrokeLine(pn.dst, x2, y2, x, y, 14*sf, alpha(colWhite, 0.4*a), true)
+	}
 	rx, ry := float32(s.R)*0.8*sf, float32(s.R)*1.2*sf
 	var path vector.Path
 	const n = 36
@@ -600,7 +629,7 @@ func (pn *painter) effects(w *World) {
 	if w.TimeStop > 0 {
 		full(alpha(color.RGBA{60, 40, 120, 255}, 0.28))
 		// Letterbox bars close in as time freezes.
-		bar := float32(36 * min(1, (4-w.TimeStop)*6))
+		bar := float32(36 * min(1, (blitzDur-w.TimeStop)*6))
 		vector.FillRect(pn.dst, 0, 0, ScreenW, bar, colBase, false)
 		vector.FillRect(pn.dst, 0, ScreenH-bar, ScreenW, bar, colBase, false)
 	}
@@ -654,4 +683,47 @@ func (pn *painter) flatProjectile(p *Projectile) {
 	}
 	vector.StrokeCircle(pn.dst, x, y, 9*sf, 2, alpha(c, 0.8), true)
 	vector.FillCircle(pn.dst, x, y, 4*sf, p.Kind.color(), true)
+}
+
+// blitzThreads draws the lines of light tying each copy of the hero back to the
+// spot he really stands, and a marker on that spot.
+func (pn *painter) blitzThreads(w *World) {
+	b := w.Blitz
+	if b == nil {
+		return
+	}
+	k := min(1, b.age/blitzAppear)
+	home := b.origin.Add(Vec3{0, 0, w.Hero.Height / 2})
+	for _, c := range b.clones {
+		pn.line(home, c.at.Add(Vec3{0, 0, w.Hero.Height / 2}), 2, alpha(colSky, 0.35*k))
+	}
+	pn.floorCircle(Vec3{b.origin.X, b.origin.Y, 0.5}, w.Hero.Radius+6+4*math.Sin(b.age*12), alpha(colSky, 0.35))
+}
+
+// blitzClone draws one copy of the hero: bright against the drained world, and
+// striking its enemy over and over.
+func (pn *painter) blitzClone(b *Blitz, i int, c blitzClone) {
+	fz := pn.frozen
+	pn.frozen = false // the copies keep their colour while the world is grey
+	defer func() { pn.frozen = fz }()
+
+	grow := min(1, b.age/blitzAppear)
+	f := c.facing
+	var a, bb, foot limb
+	lean := 0.0
+	if b.age >= blitzAppear {
+		phase := b.age/(2*blitzStrike) + float64(i)*0.37
+		k := math.Sin(math.Mod(phase, 1) * math.Pi)
+		if int(phase)%2 == 0 {
+			foot = lb(Vec3{f.X * (18 + 62*k), f.Y * (18 + 62*k), -34 + 38*k})
+			a = lb(Vec3{-f.X * 14 * k, -f.Y * 14 * k, -10})
+		} else {
+			a = lb(Vec3{f.X * (10 + 50*k), f.Y * (10 + 50*k), 4})
+			bb = lb(Vec3{-f.X * 12 * k, -f.Y * 12 * k, -8})
+		}
+		lean = k * 8 * f.X
+	}
+	pn.shadow(c.at, 16)
+	pn.figure(figureSpec{pos: c.at, height: 80 * (0.6 + 0.4*grow), facing: f, body: colSky, trim: colWhite,
+		squash: 0.3 + 0.7*grow, scarf: true, t: b.age * 5, lean: lean, handA: a, handB: bb, foot: foot})
 }

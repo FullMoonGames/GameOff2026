@@ -41,10 +41,10 @@ These are the defaults. Every action can be rebound in Settings (two keys per ac
 | K (or X) | Throw a pen, coin or tissue (auto-aimed at the nearest enemy) |
 | Space (or 1) | Dimension shift (1 bar), the dodge. Press again to leave early |
 | Hold Shift + Space | Dimension shift **the space in front of you** instead of yourself (enemies and projectiles) |
-| 2 | Momentum shift (2 bars) |
-| 3 | Size shift (3 bars) |
-| 4 | Force shift (4 bars) |
-| 5 (or R) | Time shift (needs a full ult gauge) |
+| 2 | Momentum shift (1 bar). With the coin shield out, hold a direction and press 2 to push the shield that way |
+| 3 | Size shift (1 bar) |
+| 4 | Force shift (1 bar) |
+| 5 (or R) | Time shift, a shift into 4D (needs a full ult gauge) |
 | Esc (or P) | Pause |
 | Enter | Retry the room after dying |
 
@@ -68,17 +68,17 @@ A playable vertical slice of the finalized idea below.
 
 - **2.5D view:** the room is a real 3D box (X across, Y deep, Z up) drawn through a cheap perspective, with shadows and depth sorting. Whichever surface a body is pressed into lights up.
 - **Hero:** animated kick combo and throws, 100 HP, 5 energy bars and an ult gauge.
-- **Energy:** refills on hits, dodges, blocks and slowly over time. The ult gauge fills the same way, but not while time is stopped.
+- **Energy:** refills on hits, dodges, blocks and slowly over time. Every power costs 1 bar. The ult gauge fills the same way, but not during the 4D shift.
 - **Shifts**
   - *Dimension (Space):* press into any of the six surfaces (left, right, back, front, ceiling, floor). You become a flat silhouette that can only slide inside that surface, cannot be hit, and counts attacks that would have landed as dodges. There is no fixed timer: you stay at least 0.5 s, are drained 0.35 bars per second, and pop out when you run dry or press Space again. Leaving chain-strikes the nearest enemy.
   - *Dimension on the space ahead (Shift + Space + direction):* every enemy and projectile in a cone in front of you is pressed into the chosen surface. **Momentum is preserved**: each keeps the velocity it had along the surface and slides across it, and the speed it had into the surface comes back out when it is released. Enemies then fire out toward the other enemies with a boost on top, dealing damage that grows with their speed and scoring multiple aura per hit. Projectiles re-emerge on their original trajectory.
-  - *Momentum:* incoming shots stall and drop. For 3 seconds thrown items are fast, piercing and hit 4x harder.
+  - *Momentum:* incoming shots stall and drop. For 3 seconds thrown items are fast, piercing and hit 4x harder. **Combo:** with a coin shield out, holding a direction and pressing Momentum pushes the shield that way instead. Enemies it runs into take damage that grows with its speed and raise the aura meter.
   - *Size:* a coin balloons into a shield that blocks shots and slams enemies. Nearby enemies are bound in tissue.
   - *Force:* gravity inverts for about 3 seconds, pinning enemies to the ceiling. When it ends they drop and take fall damage.
-  - *Time:* the world freezes for 4 seconds and all powers are free. Hits taken during the freeze are stored and released when time resumes.
+  - *Time (a shift into 4D):* time stops for 1.5 seconds and a copy of the hero appears beside every enemy at once, pummelling them while the world is frozen. When time resumes the copies vanish, the hero is back exactly where he started, and every enemy is blasted away. Needs a target.
 - **Momentum:** enemies move on velocity with acceleration and deceleration, so knockback carries and fades, and lunges surge forward. The hero has no inertia and stops the instant you let go. Projectiles fly on a constant velocity.
 - **Enemies:** melee and ranged. Attacks are readable from body animation only (cocked fist, raised pistol, muzzle flash, bullet tracers), with no danger circles or laser lines. Clearing a room starts a harder one. Score is "aura", with a combo multiplier.
-- **Pace:** fast movement, short wind-ups, short hit-stop, and button presses made during hit-stop are buffered instead of dropped.
+- **Pace and fairness:** fast movement, short hit-stop, and button presses made during hit-stop are buffered instead of dropped. Every enemy attack is announced by a wind-up of at least 0.25 s (a raised fist or a charging pistol, with a pulse and a blip as it starts). A swing only hits what is in front of it, a ranged enemy locks its aim 0.12 s before firing, and at most two of each kind attack at once. Enemy bullets are fast (820 units/s), so the wind-up is the cue to dodge.
 - **Sound:** short synthesised effects (no audio files), with volume, mute and fullscreen in Settings. If no working audio device is found, sound turns off and the game still runs.
 
 Not done yet: music, real art and fonts (text uses Ebitengine's debug font), more enemy types and room layouts, and using the other powers (momentum, size, force, time) on a shifted space or terrain. Damage, cost and momentum numbers are untuned first guesses. See [Improvements.md](Improvements.md) for the request list and [Improvements_results.md](Improvements_results.md) for what was done about it.
@@ -136,6 +136,8 @@ Theme for the jam is "SHIFT"
 - "Shift"ing engine gears is the main mechanic.
 - A bunch of police cars chase us in a obstacle filled terrain.
 
+
+> **Update:** the notes below are the original plan. Where they differ from the game, the game follows [Improvements.md](Improvements.md): every power now costs 1 bar, and Time shift became a shift into 4D (see above).
 
 Idea we finalized:
 We are a reality shifter/warper.

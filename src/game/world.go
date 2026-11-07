@@ -27,7 +27,8 @@ type World struct {
 	Room, Aura, Combo int
 	comboT            float64
 
-	TimeStop float64 // seconds of frozen time left
+	TimeStop float64 // seconds of frozen time left (the 4D shift)
+	Blitz    *Blitz  // the 4D shift in progress, nil otherwise
 	FlipT    float64 // seconds of inverted gravity left
 	gravDir  float64 // +1 normal, -1 inverted
 
@@ -102,6 +103,7 @@ func (w *World) Update(in Input) {
 	if w.TimeStop > 0 {
 		edt = 0
 		w.TimeStop -= Dt
+		w.updateBlitz()
 		if w.TimeStop <= 0 {
 			w.endTimeStop()
 		}
@@ -124,7 +126,7 @@ func (w *World) Update(in Input) {
 	for _, p := range w.Projs {
 		p.Update(w, edt)
 	}
-	if w.Shield != nil {
+	if w.Shield != nil && edt > 0 {
 		w.Shield.Update(w)
 		if w.Shield.Life <= 0 {
 			w.Shield = nil
@@ -258,20 +260,29 @@ func (w *World) nearestEnemy(from Vec3, maxDist float64) *Enemy {
 	return best
 }
 
-// spend pays an energy cost. Everything is free while time is stopped.
+// spend pays an energy cost.
 func (w *World) spend(cost float64) bool {
-	if w.TimeStop > 0 {
-		return true
-	}
 	if w.Hero.Energy >= cost {
 		w.Hero.Energy -= cost
 		return true
 	}
-	w.floatText(w.Hero.Pos.Add(Vec3{0, 0, 100}), fmt.Sprintf("NEED %d BARS", int(cost)), colRed)
+	w.floatText(w.Hero.Pos.Add(Vec3{0, 0, 100}), "NO ENERGY", colRed)
 	return false
 }
 
-// gain refills energy and the ult gauge. The ult cannot charge while time is stopped.
+// attackers counts the enemies of a kind that are mid-attack. The AI uses it
+// to keep a crowd from all swinging or firing in the same instant.
+func (w *World) attackers(k EnemyKind) int {
+	n := 0
+	for _, e := range w.Enemies {
+		if e.Kind == k && !e.dead && e.state != stChase {
+			n++
+		}
+	}
+	return n
+}
+
+// gain refills energy and the ult gauge. The ult cannot charge during the 4D shift.
 func (w *World) gain(energy, ult float64) {
 	h := w.Hero
 	h.Energy = min(MaxEnergy, h.Energy+energy)
@@ -288,9 +299,8 @@ func (w *World) addAura(base float64) int {
 	return n
 }
 
-// hitEnemy applies damage, knockback and stun. While time is stopped the
-// knockback is stored and released when time resumes. Enemies pressed into a
-// surface cannot be hurt.
+// hitEnemy applies damage, knockback and stun. Enemies pressed into a surface
+// cannot be hurt.
 func (w *World) hitEnemy(e *Enemy, dmg float64, knock Vec3, stun float64) {
 	if e.dead || e.inWall() {
 		return
@@ -298,11 +308,7 @@ func (w *World) hitEnemy(e *Enemy, dmg float64, knock Vec3, stun float64) {
 	e.HP -= dmg
 	e.flash = 0.1
 	e.stun = max(e.stun, stun)
-	if w.TimeStop > 0 {
-		e.stored = e.stored.Add(knock)
-	} else {
-		e.Vel = e.Vel.Add(knock)
-	}
+	e.Vel = e.Vel.Add(knock)
 	w.burst(e.Center(), 6, colWhite, 220, 3)
 	n := w.addAura(8)
 	if e.HP <= 0 {

@@ -8,8 +8,10 @@ import (
 // Shield is the oversized coin raised by Size Shift.
 type Shield struct {
 	Pos       Vec3
+	Vel       Vec3 // set by a Momentum shift while a direction is held
 	R         float64
 	Age, Life float64
+	hit       map[*Enemy]bool // enemies already struck by the current push
 }
 
 const (
@@ -17,7 +19,27 @@ const (
 	shieldGrowT  = 0.28
 	shieldLife   = 4.5
 	tissueRadius = 230.0
+
+	// A shield pushed with Momentum shift slides, hurting what it runs into.
+	shieldPushSpeed = 780.0
+	shieldFriction  = 640.0 // units/s^2
+	shieldPushLife  = 2.5   // the shield lasts at least this long after a push
+	shieldMoving    = 120.0 // below this speed it is just a wall again
 )
+
+// pushShield gives the coin shield momentum in dir (Momentum shift + a direction).
+// Enemies it hits while it travels take damage that grows with its speed, and
+// each one raises the aura meter.
+func (w *World) pushShield(dir Vec3) {
+	s := w.Shield
+	s.Vel = dir.Scale(shieldPushSpeed)
+	s.hit = map[*Enemy]bool{}
+	s.Life = max(s.Life, shieldPushLife)
+	w.ring(Vec3{s.Pos.X, s.Pos.Y, 6}, 14, colTeal, 240, 3)
+	w.flashWith(0.1, colTeal.R, colTeal.G, colTeal.B)
+	w.floatText(w.Hero.Pos.Add(Vec3{0, 0, 100}), "PUSH", colTeal)
+	w.sound(SndMomentum)
+}
 
 // castMomentum: incoming shots stall and drop, thrown items turn lethal.
 func (w *World) castMomentum() {
@@ -56,6 +78,21 @@ func (s *Shield) Update(w *World) {
 	s.R = 8 + (shieldMaxR-8)*easeOut(min(1, s.Age/shieldGrowT))
 	cy := s.R * 1.2
 
+	speed := s.Vel.FlatLen()
+	if speed > 0 {
+		s.Pos = s.Pos.Add(s.Vel.Scale(Dt))
+		speed = max(0, speed-shieldFriction*Dt)
+		s.Vel = s.Vel.FlatNorm().Scale(speed)
+		// Stops dead against the room.
+		x, y := max(s.R, min(RoomW-s.R, s.Pos.X)), max(s.R, min(RoomD-s.R, s.Pos.Y))
+		if x != s.Pos.X || y != s.Pos.Y {
+			s.Pos.X, s.Pos.Y, s.Vel = x, y, Vec3{}
+			speed = 0
+			w.shake = max(w.shake, 5)
+			w.sound(SndSlam)
+		}
+	}
+
 	for _, e := range w.Enemies {
 		if e.inWall() || e.ejected {
 			continue
@@ -70,7 +107,19 @@ func (s *Shield) Update(w *World) {
 		if dir == (Vec3{}) {
 			dir = Vec3{X: 1}
 		}
-		if s.Age < shieldGrowT*1.5 && !e.shoved(s) {
+		switch {
+		case speed >= shieldMoving && !s.hit[e]:
+			// A moving shield is a battering ram: harder the faster it goes.
+			s.hit[e] = true
+			fwd := s.Vel.FlatNorm()
+			w.hitEnemy(e, min(45, 10+0.035*speed), Vec3{fwd.X * (260 + 0.6*speed), fwd.Y * (260 + 0.6*speed), 140}, 0.9)
+			n := w.addAura(50)
+			w.floatText(e.Pos.Add(Vec3{0, 0, e.Height + 36}), "SHIELD +"+itoa(n), colYellow)
+			w.gain(0.3, 6)
+			w.hitstop = max(w.hitstop, 0.05)
+			w.shake = max(w.shake, 7)
+			w.sound(SndSlam)
+		case s.Age < shieldGrowT*1.5 && !e.shoved(s):
 			w.hitEnemy(e, 18, Vec3{dir.X * 560, dir.Y * 560, 120}, 0.6)
 			w.hitstop = max(w.hitstop, 0.05)
 		}
@@ -118,22 +167,124 @@ func (w *World) castForce() {
 	w.sound(SndForce)
 }
 
-// castTime: world time stops. Everything the hero does is free until it resumes.
+// The time shift is a shift into four dimensions. Time stops and the hero steps
+// out of it: a copy of him appears beside every enemy at once and hammers it
+// while the world is frozen. When time resumes the copies are gone, the hero is
+// standing exactly where he was, and every enemy is blasted away.
+const (
+	blitzDur    = 1.5  // seconds the world stays frozen
+	blitzAppear = 0.25 // the copies fade in over this long
+	blitzStrike = 0.09 // seconds between the copies' blows
+	blitzDamage = 34.0
+	blitzKnock  = 780.0
+	blitzLift   = 300.0
+)
+
+// Blitz is the 4D shift in progress. The hero's real body never moves from
+// origin; only the copies are in the room.
+type Blitz struct {
+	origin  Vec3
+	facing  Vec3
+	clones  []blitzClone
+	age     float64
+	nextHit float64
+}
+
+type blitzClone struct {
+	target *Enemy
+	at     Vec3 // where the copy stands, beside its enemy
+	facing Vec3 // toward the enemy
+}
+
+// hasBlitzTargets reports whether the 4D shift has anything to hit.
+func (w *World) hasBlitzTargets() bool {
+	for _, e := range w.Enemies {
+		if !e.dead && !e.inWall() {
+			return true
+		}
+	}
+	return false
+}
+
+// castTime: stop time and put a copy of the hero beside every enemy.
 func (w *World) castTime() {
-	w.TimeStop = 4
+	h := w.Hero
+	if h.Phased {
+		h.popOut(w) // leave a surface without the chain strike
+	}
+	b := &Blitz{origin: h.Pos, facing: h.Facing, nextHit: blitzAppear}
+	for _, e := range w.Enemies {
+		if e.dead || e.inWall() {
+			continue
+		}
+		dir := e.Pos.Sub(h.Pos).FlatNorm()
+		if dir == (Vec3{}) {
+			dir = h.Facing
+		}
+		off := e.Radius + h.Radius + 24
+		at := Vec3{e.Pos.X - dir.X*off, e.Pos.Y - dir.Y*off, e.Pos.Z}
+		at.X = max(h.Radius, min(RoomW-h.Radius, at.X))
+		at.Y = max(h.Radius, min(RoomD-h.Radius, at.Y))
+		b.clones = append(b.clones, blitzClone{target: e, at: at, facing: dir})
+		w.ring(at, 12, colSky, 200, 3)
+	}
+	w.Blitz = b
+	w.TimeStop = blitzDur
 	w.shake = 10
 	w.flashWith(0.7, 255, 255, 255)
-	w.banner("TIME SHIFT", 1.2)
+	w.banner("4D SHIFT", blitzDur)
 	w.sound(SndTime)
 }
 
+// updateBlitz runs while time is frozen: the copies pummel their enemies.
+func (w *World) updateBlitz() {
+	b := w.Blitz
+	if b == nil {
+		return
+	}
+	b.age += Dt
+	if b.age < b.nextHit {
+		return
+	}
+	b.nextHit += blitzStrike
+	for _, c := range b.clones {
+		w.burst(c.target.Center(), 3, colSky, 260, 3)
+	}
+	w.shake = max(w.shake, 3)
+	w.sound(SndHit)
+}
+
+// endTimeStop resumes time: the copies vanish, the hero is back where he began,
+// and every enemy that was hit is blasted off.
 func (w *World) endTimeStop() {
 	w.TimeStop = 0
-	for _, e := range w.Enemies {
-		e.flushStored()
+	b := w.Blitz
+	w.Blitz = nil
+	if b == nil {
+		return
 	}
-	w.flashWith(0.35, colWhite.R, colWhite.G, colWhite.B)
-	w.shake = 8
+	h := w.Hero
+	h.invuln = max(h.invuln, 0.5)
+	for _, c := range b.clones {
+		e := c.target
+		if e.dead || e.inWall() {
+			continue
+		}
+		dir := e.Pos.Sub(b.origin).FlatNorm()
+		if dir == (Vec3{}) {
+			dir = b.facing
+		}
+		w.hitEnemy(e, blitzDamage, Vec3{dir.X * blitzKnock, dir.Y * blitzKnock, blitzLift}, 1.2)
+		n := w.addAura(40)
+		w.floatText(e.Pos.Add(Vec3{0, 0, e.Height + 36}), "BLAST +"+itoa(n), colSky)
+		w.burst(e.Center(), 14, colSky, 340, 3)
+	}
+	w.ring(h.Pos, 18, colSky, 280, 3)
+	w.flashWith(0.5, colWhite.R, colWhite.G, colWhite.B)
+	w.hitstop = max(w.hitstop, 0.08)
+	w.shake = 16
+	w.sound(SndFinisher)
+	w.sound(SndSlam)
 }
 
 func easeOut(t float64) float64 { return 1 - math.Pow(1-t, 3) }

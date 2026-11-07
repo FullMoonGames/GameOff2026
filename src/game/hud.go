@@ -65,18 +65,13 @@ func (w *World) drawHUD(dst *ebiten.Image, pn *painter) {
 		bar(bx, ey, 48, 14, h.Energy-float64(i), c)
 	}
 	powers := []struct {
-		key, name string
-		cost      float64
-	}{{"Spc", "DIM", CostDimension}, {"2", "MOM", CostMomentum}, {"3", "SIZE", CostSize}, {"4", "FORCE", CostForce}}
-	for _, p := range powers {
-		bx := x0 + 24 + (p.cost-1)*52
-		lbl := p.key + " " + p.name
-		if p.cost == 4 {
-			lbl = p.key + " FRC"
-		}
-		ready := h.Energy >= p.cost || w.TimeStop > 0
-		ebitenutil.DebugPrintAt(dst, lbl, int(bx), int(ey)+18)
-		if ready {
+		label string
+		cost  float64
+	}{{"Spc DIM", CostDimension}, {"2 MOM", CostMomentum}, {"3 SIZE", CostSize}, {"4 FORCE", CostForce}}
+	for i, p := range powers {
+		bx := x0 + 24 + float64(i)*52
+		ebitenutil.DebugPrintAt(dst, p.label, int(bx), int(ey)+18)
+		if h.Energy >= p.cost {
 			vector.FillRect(dst, float32(bx), float32(ey)+34, 48, 3, colYellow, false)
 		}
 	}
@@ -90,7 +85,7 @@ func (w *World) drawHUD(dst *ebiten.Image, pn *painter) {
 	}
 	bar(x0+24, uy, 250, 14, h.Ult/MaxUlt, uc)
 	if h.Ult >= MaxUlt {
-		ebitenutil.DebugPrintAt(dst, "5: TIME SHIFT", int(x0)+24, int(uy)+18)
+		ebitenutil.DebugPrintAt(dst, "5: 4D SHIFT", int(x0)+24, int(uy)+18)
 	}
 
 	// Score block.
@@ -106,8 +101,8 @@ func (w *World) drawHUD(dst *ebiten.Image, pn *painter) {
 		bar(ScreenW/2-80, ScreenH-70, 160, 8, h.Energy/MaxEnergy, colSky)
 	}
 	if w.TimeStop > 0 {
-		bar(ScreenW/2-120, ScreenH-70, 240, 8, w.TimeStop/4, colMauve)
-		ebitenutil.DebugPrintAt(dst, "TIME STOPPED - POWERS ARE FREE", ScreenW/2-90, ScreenH-90)
+		bar(ScreenW/2-120, ScreenH-70, 240, 8, w.TimeStop/blitzDur, colSky)
+		ebitenutil.DebugPrintAt(dst, "4D SHIFT - TIME IS STOPPED", ScreenW/2-78, ScreenH-90)
 	}
 
 	if w.bannerT > 0 {
@@ -117,6 +112,6 @@ func (w *World) drawHUD(dst *ebiten.Image, pn *painter) {
 		bigText(dst, "ENTER: retry room    ESC: menu", ScreenW/2, 230, 2, colText)
 	}
 	ebitenutil.DebugPrintAt(dst,
-		"Space Dimension (hold A/D/W/S/Q/E = surface, +Shift = shift the space ahead)   2 Momentum   3 Size   4 Force   5 Time   Esc pause",
+		"Space Dimension (hold A/D/W/S/Q/E = surface, +Shift = shift the space ahead)   2 Momentum (+direction pushes the shield)   3 Size   4 Force   5 4D shift   Esc pause",
 		24, ScreenH-22)
 }

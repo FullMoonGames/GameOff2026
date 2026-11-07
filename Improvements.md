@@ -1,6 +1,6 @@
-> **STATUS: IMPLEMENTED** (all 8 items). Items 1 to 6 are on `feature/improvements-pass-1`; items 7 and 8 are on `feature/space-shift-momentum`.
+> **STATUS: IMPLEMENTED** (all 13 items). Items 1 to 6: `feature/improvements-pass-1`. Items 7 and 8: `feature/space-shift-momentum`. Items 9 to 13: `feature/improvements-pass-3`.
 > Details, assumptions and test notes are in [Improvements_results.md](Improvements_results.md).
-> _Watermark: reviewed and implemented by Claude Code (Claude Sonnet 5.5), 2026-11-04._
+> _Watermark: reviewed and implemented by Claude Code (Claude Sonnet 5.5), items 1 to 8 on 2026-11-04, items 9 to 13 on 2026-11-07._
 
 ---
 
@@ -16,5 +16,13 @@ Added from follow-up discussion (not in the original list):
 7. When dimension shift (skill 1) happens, there are three possibilities: the player goes into 2D, projectiles go into 2D, or enemies go into 2D. Momentum is preserved in all of them. A projectile that enters 2D keeps travelling in that plane (the component of its momentum along the plane) and follows its trajectory again when it ejects. Enemies are the same: if they had prior momentum they keep exerting it. To show this clearly, enemies get acceleration and deceleration. The hero does not need inertia ("he is literally a reality warper"); enemies are the ones that need it, because it lets players create combos.
 8. Dodge (dimension shift) moves to **Space**. Dodge + Shift + a direction shifts the space in front of the player in that direction: Q = up, W/A/S/D as the common directions, E = down.
 
+Added in the third pass:
+
+9. CHange the energy costs of all skills to 1.
+10. Coin shield can be comboed with momentum shift -> Giving a direction input + momentum shigft copmmand will give momentum in the said direction. Those who hit the shield when it moves take damage, and your aura meter increases.
+11. The timestop power must be changed - It should be dimension shift into 4d - When used, the time stops, hero appears in all the places near enemies simultaneously, and blasts them off, and it goes back to normal (Hero again appears in the place he was before initiating the attack).
+12. The mob attacks need to have a small windup (0.25 sec or something) so that their attacks are not undodgeable, and can be reacted to.
+13. Projectile speeds should increase, but at the sametime we need a telegraph animation.
+
 ---
-_Implemented with Claude Code (Claude Sonnet 5.5) on 2026-11-04. See [Improvements_results.md](Improvements_results.md)._
+_Items 1 to 8 implemented with Claude Code (Claude Sonnet 5.5) on 2026-11-04, items 9 to 13 on 2026-11-07. See [Improvements_results.md](Improvements_results.md)._

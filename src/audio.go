@@ -49,6 +49,7 @@ var clips = map[game.Sound]clip{
 	game.SndKill:     {500, 1100, 0.16, waveSquare, 0, 0.3},
 	game.SndDodge:    {1200, 1800, 0.1, waveSine, 0, 0.35},
 	game.SndBlock:    {700, 500, 0.09, waveSquare, 0.3, 0.35},
+	game.SndTell:     {420, 620, 0.07, waveSquare, 0, 0.22},
 	game.SndUIMove:   {660, 660, 0.04, waveSine, 0, 0.25},
 	game.SndUISelect: {660, 990, 0.08, waveSquare, 0, 0.3},
 	game.SndUIBack:   {520, 340, 0.07, waveSquare, 0, 0.3},
