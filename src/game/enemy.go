@@ -43,7 +43,7 @@ const (
 
 	// A momentum shift throws enemies away from the hero. They decelerate on
 	// their own, and only damage from a crash counts.
-	momentumThrow = 900.0
+	momentumThrow = 1250.0
 	crashMin      = 200.0 // below this speed a bump is just a bump
 	thrownMin     = 140.0 // a thrown enemy is a normal enemy again once it slows below this
 
@@ -69,6 +69,7 @@ type Enemy struct {
 
 	stun, bound, flash, fireVis float64
 	tell                        float64 // brief body pulse as a wind-up begins
+	pulled                      float64 // seconds left of being caught in a gravity field
 	aim                         Vec3    // where a ranged enemy is aiming; locks shortly before it fires
 	airborne                    bool
 	dead                        bool
@@ -115,7 +116,7 @@ func newEnemy(k EnemyKind, at Vec3, hpScale float64) *Enemy {
 }
 
 // Disabled reports whether the enemy is unable to act.
-func (e *Enemy) Disabled() bool { return e.airborne || e.stun > 0 || e.bound > 0 }
+func (e *Enemy) Disabled() bool { return e.airborne || e.stun > 0 || e.bound > 0 || e.pulled > 0 }
 
 // inWall reports whether the enemy is pressed into a surface and untouchable.
 func (e *Enemy) inWall() bool { return e.surf != SurfNone }
@@ -140,6 +141,7 @@ func (e *Enemy) Update(w *World, dt float64) {
 	e.stun = max(0, e.stun-dt)
 	e.bound = max(0, e.bound-dt)
 	e.tell = max(0, e.tell-dt)
+	e.pulled = max(0, e.pulled-dt)
 	if e.inWall() {
 		e.updateInWall(w, dt)
 		return
@@ -170,7 +172,7 @@ func (e *Enemy) Update(w *World, dt float64) {
 }
 
 func (e *Enemy) physics(w *World, dt float64) {
-	e.Vel.Z -= Gravity * w.gravDir * dt
+	e.Vel.Z -= Gravity * dt
 	e.Pos.Z += e.Vel.Z * dt
 
 	impact := math.Abs(e.Vel.Z)
@@ -202,15 +204,21 @@ func (e *Enemy) physics(w *World, dt float64) {
 	// Ramp the flat velocity toward what the AI wants. Slowing (or being over
 	// the wanted speed after a knockback) uses the deceleration.
 	cur := Vec3{e.Vel.X, e.Vel.Y, 0}
-	rate := enemyAccel
-	if e.want.FlatLen() < cur.FlatLen() {
-		rate = enemyDecel
-	}
-	dv := e.want.Sub(cur)
-	if l := dv.FlatLen(); l <= rate*dt {
-		cur = e.want
+	if e.pulled > 0 {
+		// Caught in a gravity field: it has no say in where it goes, and only
+		// drag slows it, so it settles at the centre instead of fighting the pull.
+		cur = cur.Scale(max(0, 1-gravDrag*dt))
 	} else {
-		cur = cur.Add(dv.Scale(rate * dt / l))
+		rate := enemyAccel
+		if e.want.FlatLen() < cur.FlatLen() {
+			rate = enemyDecel
+		}
+		dv := e.want.Sub(cur)
+		if l := dv.FlatLen(); l <= rate*dt {
+			cur = e.want
+		} else {
+			cur = cur.Add(dv.Scale(rate * dt / l))
+		}
 	}
 	e.Vel.X, e.Vel.Y = cur.X, cur.Y
 
@@ -394,10 +402,29 @@ func (e *Enemy) throwAway(w *World, from Vec3) {
 	}
 	e.state, e.cd = stChase, 0.5
 	e.Vel = Vec3{dir.X * momentumThrow, dir.Y * momentumThrow, 120}
-	e.stun = max(e.stun, 0.9)
+	e.stun = max(e.stun, 1.1)
 	e.thrown = true
 	e.victims = map[*Enemy]bool{}
 	w.floatText(e.Pos.Add(Vec3{0, 0, e.Height + 24}), "THROWN", colTeal)
+}
+
+// pullIn is a momentum shift with Shift held: the enemy is dragged to the hero
+// and stops, stunned, just in front of him. It is given exactly the speed that
+// its deceleration brings to a stop there; anything in the way is crashed into.
+func (e *Enemy) pullIn(w *World, h *Hero) {
+	to := h.Pos.Sub(e.Pos)
+	travel := to.FlatLen() - (e.Radius + h.Radius + pullStop)
+	dir := to.FlatNorm()
+	e.state, e.cd = stChase, 0.5
+	e.stun = max(e.stun, 1.1)
+	if travel <= 0 || dir == (Vec3{}) {
+		return
+	}
+	v := min(momentumThrow, max(220, math.Sqrt(2*enemyDecel*travel)))
+	e.Vel = Vec3{dir.X * v, dir.Y * v, 0}
+	e.thrown = true
+	e.victims = map[*Enemy]bool{}
+	w.floatText(e.Pos.Add(Vec3{0, 0, e.Height + 24}), "PULLED", colTeal)
 }
 
 // crash hurts an enemy that ran into something at speed.
@@ -406,7 +433,7 @@ func (e *Enemy) crash(w *World, speed float64, what string) {
 	w.shake = max(w.shake, 7)
 	w.ring(e.Pos, 10, colPeach, 200, 3)
 	w.sound(SndSlam)
-	w.hitEnemy(e, min(40, 8+0.03*speed), Vec3{}, 1.0)
+	w.hitEnemy(e, min(60, 8+0.04*speed), Vec3{}, 1.0)
 	n := w.addAura(30)
 	w.floatText(e.Pos.Add(Vec3{0, 0, e.Height + 36}), what+" +"+itoa(n), colPeach)
 }
@@ -429,7 +456,7 @@ func (e *Enemy) updateThrown(w *World) {
 			continue
 		}
 		e.victims[o] = true
-		w.hitEnemy(o, min(45, 12+0.03*speed), Vec3{dir.X * speed * 0.7, dir.Y * speed * 0.7, 80}, 0.9)
+		w.hitEnemy(o, min(60, 12+0.04*speed), Vec3{dir.X * speed * 0.7, dir.Y * speed * 0.7, 80}, 0.9)
 		o.thrown = true
 		o.victims = map[*Enemy]bool{e: true}
 		n := w.addAura(60)

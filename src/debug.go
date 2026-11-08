@@ -20,7 +20,7 @@ import (
 //	GAMEOFF_MENU=1                                start at the main menu, not in a run
 //	GAMEOFF_ROOM=3                                start the run at that room
 //
-// Actions: left right up down kick throw dim mom size force time fill
+// Actions: left right up down kick throw dim mom size force (or grav) time fill
 // modifier (hold shift) ceil (hold Q) floor (hold E) pause
 // and ui:up ui:down ui:left ui:right ui:select ui:back for the menus.
 var (
@@ -91,7 +91,7 @@ func debugUpdate(a *App, in *game.Input, ui *uiInput) {
 			in.Momentum = true
 		case "size":
 			in.Size = true
-		case "force":
+		case "force", "grav":
 			in.Force = true
 		case "time":
 			in.Time = true

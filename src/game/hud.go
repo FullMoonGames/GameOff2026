@@ -67,7 +67,7 @@ func (w *World) drawHUD(dst *ebiten.Image, pn *painter) {
 	powers := []struct {
 		label string
 		cost  float64
-	}{{"Spc DIM", CostDimension}, {"2 MOM", CostMomentum}, {"3 SIZE", CostSize}, {"4 FORCE", CostForce}}
+	}{{"Spc DIM", CostDimension}, {"2 MOM", CostMomentum}, {"3 SIZE", CostSize}, {"4 GRAV", CostForce}}
 	for i, p := range powers {
 		bx := x0 + 24 + float64(i)*52
 		ebitenutil.DebugPrintAt(dst, p.label, int(bx), int(ey)+18)
@@ -112,6 +112,6 @@ func (w *World) drawHUD(dst *ebiten.Image, pn *painter) {
 		bigText(dst, "ENTER: retry room    ESC: menu", ScreenW/2, 230, 2, colText)
 	}
 	ebitenutil.DebugPrintAt(dst,
-		"Space Dimension (hold A/D/W/S/Q/E = surface, +Shift = shift the space ahead)   2 Momentum (throws things; +direction throws the coin)   3 Size   4 Force   5 4D shift   Esc pause",
+		"Space Dimension (+dir = surface, +Shift = shift space ahead)  2 Momentum (throws; +Shift pulls)  3 Size  4 Gravity (+Shift = anti)  5 4D shift  Esc pause",
 		24, ScreenH-22)
 }

@@ -27,13 +27,19 @@ const (
 
 	// A coin thrown by a Momentum shift slides on. It is not resisting, so it
 	// slows far more gently than an enemy does (enemyDecel).
-	shieldPushSpeed = 780.0
+	shieldPushSpeed = 1000.0
 	shieldFriction  = 260.0 // units/s^2
 	shieldPushLife  = 3.6   // the shield lasts at least this long after a push
 	shieldMoving    = 120.0 // below this speed it is just a wall again
 
-	// Momentum shift reach: enemies and enemy bullets this close to the hero are thrown.
-	momentumRange = 300.0
+	// Momentum shift reach: enemies and enemy bullets this close to the hero are
+	// thrown (or, with Shift, pulled in). It reaches less far than it once did
+	// and hits much harder.
+	momentumRange = 210.0
+
+	// A pulled enemy is brought to this far from the hero's edge and stops there,
+	// stunned, within kicking reach.
+	pullStop = 44.0
 )
 
 // newShield raises a coin facing n (a unit vector), at p.
@@ -87,6 +93,22 @@ func (w *World) pushShield(dir Vec3) {
 	w.ring(s.center(), 14, colTeal, 240, 3)
 }
 
+// pullShield drags the coin in to just in front of the hero. It is given exactly
+// the speed that friction brings to a stop there.
+func (w *World) pullShield() {
+	s, h := w.Shield, w.Hero
+	to := h.Pos.Sub(s.Pos)
+	travel := to.FlatLen() - (s.R + h.Radius + 10)
+	if travel <= 0 {
+		return
+	}
+	v := min(shieldPushSpeed, max(shieldMoving*1.5, math.Sqrt(2*shieldFriction*travel)))
+	s.Vel = to.FlatNorm().Scale(v)
+	s.hit = map[*Enemy]bool{}
+	s.Life = max(s.Life, shieldPushLife)
+	w.ring(s.center(), 14, colTeal, 240, 3)
+}
+
 // castMomentum is a momentum shift. Everything close to the hero is thrown the
 // opposite way to the way it faces:
 //   - enemies are flung away from him and slow down on their own; they are only
@@ -95,34 +117,70 @@ func (w *World) pushShield(dir Vec3) {
 //   - the coin is thrown too: in the held direction if there is one, otherwise
 //     away from the hero. It slows far more gently than an enemy.
 //
+// With pull set (Shift held) the enemies and the coin are dragged to the hero
+// instead, and bullets are left alone: pulling them in would only hit him.
+//
+// Anything inside an open gravity field is boosted instead (see GravBall): that is
+// how the two powers combine.
+//
 // For a few seconds the hero's own thrown items are also fast and piercing.
-func (w *World) castMomentum(dir Vec3) {
+func (w *World) castMomentum(dir Vec3, pull bool) {
 	h := w.Hero
 	h.MomentumT = 3
+	g := w.Grav
 	for _, e := range w.Enemies {
-		if e.dead || e.inWall() || e.ejected || e.Pos.Sub(h.Pos).FlatLen() > momentumRange {
+		if e.dead || e.inWall() || e.ejected {
 			continue
 		}
-		e.throwAway(w, h.Pos)
+		switch {
+		case g.covers(e.Pos):
+			e.boost(w, g, h.Pos)
+		case e.Pos.Sub(h.Pos).FlatLen() > momentumRange:
+		case pull:
+			e.pullIn(w, h)
+		default:
+			e.throwAway(w, h.Pos)
+		}
 	}
 	for _, p := range w.Projs {
-		if p.Pos.Sub(h.Pos).FlatLen() <= momentumRange && p.reflect() {
+		if p.inWall() || p.Life <= 0 {
+			continue
+		}
+		if g.open() && p.Pos.Sub(g.Pos).Len() <= gravRadius {
+			p.Vel = p.Vel.Scale(gravBoost)
+			if sp := p.Vel.Len(); sp > gravBoostMax {
+				p.Vel = p.Vel.Scale(gravBoostMax / sp)
+			}
+			p.reflect()
+			w.burst(p.Pos, 6, colMauve, 200, 2)
+		} else if !pull && p.Pos.Sub(h.Pos).FlatLen() <= momentumRange && p.reflect() {
 			w.burst(p.Pos, 6, colTeal, 200, 2)
 		}
 	}
 	if s := w.Shield; s != nil {
-		if dir == (Vec3{}) {
-			dir = s.Pos.Sub(h.Pos).FlatNorm()
+		switch {
+		case pull:
+			if s.Pos.Sub(h.Pos).FlatLen() <= momentumRange+s.R {
+				w.pullShield()
+			}
+		default:
+			if dir == (Vec3{}) {
+				dir = s.Pos.Sub(h.Pos).FlatNorm()
+			}
+			if dir == (Vec3{}) {
+				dir = h.Facing
+			}
+			w.pushShield(dir)
 		}
-		if dir == (Vec3{}) {
-			dir = h.Facing
-		}
-		w.pushShield(dir)
 	}
 	w.ring(h.Center(), 24, colTeal, 330, 3)
 	w.flashWith(0.1, colTeal.R, colTeal.G, colTeal.B)
-	w.shake = max(w.shake, 6)
-	w.floatText(h.Pos.Add(Vec3{0, 0, 100}), "MOMENTUM", colTeal)
+	w.shake = max(w.shake, 8)
+	label := "MOMENTUM"
+	if pull {
+		label = "MOMENTUM: PULL"
+	}
+	w.floatText(h.Pos.Add(Vec3{0, 0, 100}), label, colTeal)
 	w.sound(SndMomentum)
 }
 
@@ -188,7 +246,7 @@ func (s *Shield) Update(w *World) {
 		case e.thrown && crash >= crashMin:
 			// A thrown enemy smashing into the coin: the coin is what hurts it.
 			e.thrown = false
-			w.hitEnemy(e, min(40, 10+0.03*crash), Vec3{}, 1.0)
+			w.hitEnemy(e, min(55, 10+0.04*crash), Vec3{}, 1.0)
 			n := w.addAura(50)
 			w.floatText(e.Pos.Add(Vec3{0, 0, e.Height + 36}), "SMASH +"+itoa(n), colYellow)
 			e.Vel = e.Vel.Scale(-0.25)
@@ -200,7 +258,7 @@ func (s *Shield) Update(w *World) {
 			// A moving coin is a battering ram: harder the faster it goes.
 			s.hit[e] = true
 			fwd := s.Vel.FlatNorm()
-			w.hitEnemy(e, min(45, 10+0.035*speed), Vec3{fwd.X * (260 + 0.6*speed), fwd.Y * (260 + 0.6*speed), 140}, 0.9)
+			w.hitEnemy(e, min(55, 10+0.045*speed), Vec3{fwd.X * (260 + 0.6*speed), fwd.Y * (260 + 0.6*speed), 140}, 0.9)
 			n := w.addAura(50)
 			w.floatText(e.Pos.Add(Vec3{0, 0, e.Height + 36}), "SHIELD +"+itoa(n), colYellow)
 			w.gain(0.3, 6)
@@ -238,24 +296,6 @@ func (e *Enemy) shoved(s *Shield) bool {
 	}
 	e.shovedBy = s
 	return false
-}
-
-// castForce: gravity in the room inverts. Enemies are hauled to the ceiling,
-// then everything drops when the shift ends.
-func (w *World) castForce() {
-	w.gravDir = -1
-	w.FlipT = 3.2
-	for _, e := range w.Enemies {
-		if e.inWall() || e.ejected {
-			continue
-		}
-		e.Vel.Z = max(e.Vel.Z, 260)
-		e.airborne = true
-	}
-	w.shake = 16
-	w.flashWith(0.3, colMauve.R, colMauve.G, colMauve.B)
-	w.floatText(w.Hero.Pos.Add(Vec3{0, 0, 100}), "FORCE", colMauve)
-	w.sound(SndForce)
 }
 
 // The time shift is a shift into four dimensions. Time stops and the hero steps

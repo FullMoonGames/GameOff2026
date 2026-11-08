@@ -1,6 +1,6 @@
-> **STATUS: IMPLEMENTED** (all 17 items). Items 1 to 6: `feature/improvements-pass-1`. Items 7 and 8: `feature/space-shift-momentum`. Items 9 to 13: `feature/improvements-pass-3`. Items 14 to 17: `feature/improvements-pass-4`.
+> **STATUS: IMPLEMENTED** (all 19 items). Items 1 to 6: `feature/improvements-pass-1`. Items 7 and 8: `feature/space-shift-momentum`. Items 9 to 13: `feature/improvements-pass-3`. Items 14 to 17: `feature/improvements-pass-4`. Items 18 and 19: `feature/improvements-pass-5`.
 > Details, assumptions and test notes are in [Improvements_results.md](Improvements_results.md).
-> _Watermark: reviewed and implemented by Claude Code (Claude Sonnet 5.5), items 1 to 8 on 2026-11-04, items 9 to 13 on 2026-11-07, items 14 to 17 on 2026-11-08._
+> _Watermark: reviewed and implemented by Claude Code (Claude Sonnet 5.5), items 1 to 8 on 2026-11-04, items 9 to 13 on 2026-11-07, items 14 to 17 on 2026-11-08, items 18 and 19 on 2026-11-09._
 
 ---
 
@@ -31,5 +31,10 @@ Added in the fourth pass (written as 1 to 4 in the request, numbered 14 to 17 he
 16. Dimension push (Using dimension squish on enemies) currently has a huge hitbox (Covering the entire direction in which we are using it). We should have a smaller hit box (Only enemies and projectiles close enough will be kicked into the dimension.)
 17. Momentum shift is not doing anything right now. When used on enemies or projectiles, it should throw them in the opposite direction of where they are facing (Here inertia property comes - Enemies decelerate, the damage is only dealt if they crash into something in this case - Like our coin or the wall). The same should happen when used on the coin - It is not about continuous velocity, it is about deceleration in case of enemies (Coin can move but has lower deceleration because it is not actively resisting).
 
+Added in the fifth pass:
+
+18. Right now, Ability 4 (Field shift) is acting in the entire room's area, and is just pulling enemies into the ceiling and letting them fall. The problem is, this power is too broken and uninteractive. As such, we are changing it. The new power, gravity shift, is now this: We throw a ball in a direction, which after going a bit forward, will start pulling everything into it (When used with shift, it will push everything away from it. Think of it like a black or white hole.) People or objects closer to its center are accelerated with high force, and the range should not be massive. This can be comboed with momentum to boost the enemy's momentum further.
+19. Right now, momentum has too much range. We need to change it. Reduce it a bit, instead make it more powerful. The other important thing is, if we use the momentum skill with shift, we will instead pull objects and enemies towards us.
+
 ---
-_Items 1 to 8 implemented with Claude Code (Claude Sonnet 5.5) on 2026-11-04, items 9 to 13 on 2026-11-07, items 14 to 17 on 2026-11-08. See [Improvements_results.md](Improvements_results.md)._
+_Items 1 to 8 implemented with Claude Code (Claude Sonnet 5.5) on 2026-11-04, items 9 to 13 on 2026-11-07, items 14 to 17 on 2026-11-08, items 18 and 19 on 2026-11-09. See [Improvements_results.md](Improvements_results.md)._

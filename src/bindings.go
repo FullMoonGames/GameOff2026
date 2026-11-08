@@ -42,7 +42,7 @@ var actionNames = [actCount]string{
 	ActDimension: "Dimension shift",
 	ActMomentum:  "Momentum shift",
 	ActSize:      "Size shift",
-	ActForce:     "Force shift",
+	ActForce:     "Gravity shift",
 	ActTime:      "Time shift",
 	ActModifier:  "Shift the space ahead (hold)",
 	ActCeiling:   "Dimension: ceiling (hold)",

@@ -54,17 +54,19 @@ func TestSpaceShiftIgnoresFarBullets(t *testing.T) {
 // --- item 4: momentum shift --------------------------------------------------
 
 func TestMomentumThrowsEnemiesAwayFromHero(t *testing.T) {
-	w, e := arena(Melee) // 60 units to the hero's right
+	w, e := arena(Melee)
 	e.cd = 99
+	// Near the left wall, so the long throw (it slides about 650 units) ends before the far wall.
+	w.Hero.Pos.X = 60
 	e.Pos.X = w.Hero.Pos.X + 100
 	hp := e.HP
 	step(w, 1, Input{Momentum: true})
-	if !e.thrown || e.Vel.X < 700 || abs(e.Vel.Y) > 1 {
+	if !e.thrown || e.Vel.X < 0.8*momentumThrow || abs(e.Vel.Y) > 1 {
 		t.Fatalf("an enemy to the right should be flung right, got thrown=%v vel=%+v", e.thrown, e.Vel)
 	}
 	x := e.Pos.X
 	step(w, 10, Input{})
-	if e.Vel.X <= 0 || e.Vel.X >= 900 {
+	if e.Vel.X <= 0 || e.Vel.X >= momentumThrow {
 		t.Fatalf("it should be slowing down on its own, vx=%.0f", e.Vel.X)
 	}
 	farthest := x
@@ -93,7 +95,7 @@ func TestThrownEnemyDecelerates(t *testing.T) {
 		}
 		prev = e.Vel.X
 	}
-	if prev <= 0 || prev > 900-enemyDecel*0.3 {
+	if prev <= 0 || prev > momentumThrow-enemyDecel*0.3 {
 		t.Fatalf("it should have lost speed at the enemy deceleration, vx=%.0f", prev)
 	}
 }
