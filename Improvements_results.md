@@ -1,10 +1,11 @@
 # Improvements: results
 
-Outcome of the thirteen items in [Improvements.md](Improvements.md).
+Outcome of the seventeen items in [Improvements.md](Improvements.md).
 
 - Items 1 to 6: branch `feature/improvements-pass-1` (PR #4).
 - Items 7 and 8 (a follow-up that also revised items 1, 3 and 6): branch `feature/space-shift-momentum`.
 - Items 9 to 13 (a third pass that also replaces the time shift and changes some numbers in items 4 and 7): branch `feature/improvements-pass-3`.
+- Items 14 to 17 (a fourth pass that also reworks the coin from item 10 and the cone from item 8): branch `feature/improvements-pass-4`. The request wrote these as 1 to 4; they are numbered 14 to 17 here.
 
 | # | Request | Status |
 |---|---|---|
@@ -21,6 +22,10 @@ Outcome of the thirteen items in [Improvements.md](Improvements.md).
 | 11 | Time shift becomes a shift into 4D: copies of the hero beside every enemy, blast, hero back where he started | Done, replaces the old time stop |
 | 12 | Enemy attacks have a short wind-up so they can be reacted to | Done (0.25 s floor, see section 12) |
 | 13 | Faster projectiles, with a telegraph animation | Done |
+| 14 | Motion inside a wall should be 2D | Done, as a drawing fix (see section 14 and the note on my reading) |
+| 15 | The coin has a facing, shown by its shape | Done |
+| 16 | A much smaller hitbox for the dimension push | Done |
+| 17 | Momentum shift throws enemies, bullets and the coin; damage only from crashing | Done, replaces the old stall-and-drop |
 
 ## 1. Any surface
 
@@ -129,7 +134,7 @@ The model: **enemies have momentum; the hero does not** (as requested, he is a r
 
 - **Dodge is now Space.** The old key **1** is kept as the second binding. Because Space used to be Time shift, **Time shift moved to 5 and R**.
 - **Space + direction:** the hero goes into the surface that direction names (table in section 1), exactly as before.
-- **Shift + Space + direction:** instead of the hero, **the space in front of the hero** is shifted. Every enemy and projectile in a cone ahead of them (reaching 520 units, about 33 degrees either side, a little wider than the hero near his feet) is pressed into the surface the direction names, and keeps its momentum.
+- **Shift + Space + direction:** instead of the hero, **the space in front of the hero** is shifted. Every enemy and projectile in a small cone ahead of them (190 units long, 50 units to either side at the hero opening to 116 at the far end; it was 520 long in the first version, see section 16) is pressed into the surface the direction names, and keeps its momentum.
 - With no direction held, the space goes into the wall the hero is facing.
 - It costs 1 bar however many things it grabs. With nothing in the cone nothing is spent ("NOTHING THERE").
 - A brief wedge of light shows which space was grabbed and the target surface lights up.
@@ -150,10 +155,10 @@ Dimension, Momentum, Size and Force all cost 1 bar now (before: 1, 2, 3 and 4). 
 
 Raise the coin shield (Size, key 3), then hold a direction and press Momentum (key 2): **the shield is pushed that way.**
 
-- It leaves at 780 units/s and slows by friction (640 units/s squared), so a push travels roughly 450 units. It stops dead against the room's edge.
+- It leaves at 780 units/s and slows by friction (260 units/s squared, lowered in pass 4 because the coin is not resisting), so it crosses most of the room. It stops dead against the room's edge.
 - Every enemy it runs into takes damage that grows with its speed (10 + 0.035 per unit of speed, capped at 45), is knocked along the shield's travel, stunned, and scores **50 aura** with the combo multiplier ("SHIELD +n"). It also refills a little energy and ult. Each enemy is hit once per push.
-- Pushing resets the shield's lifetime to at least 2.5 s so it lasts for the trip. It still blocks enemy bullets while it slides.
-- Momentum with **no direction held**, or with **no shield out**, is the usual Momentum shift (incoming shots stall, thrown items turn lethal). With a shield out and a direction held, the push **replaces** the usual effect, so the two do not both fire. It is a single `if` in `Hero.Update` if you want both.
+- Pushing resets the shield's lifetime to at least 3.6 s so it lasts for the trip. It still blocks enemy bullets while it slides.
+- **Pass 4 change:** Momentum is now one effect that throws the coin together with enemies and bullets (section 17). A held direction picks which way the coin goes; with none it goes away from the hero. The earlier rule where the push replaced the usual effect no longer applies.
 
 ## 11. Time shift is now a shift into 4D
 
@@ -184,13 +189,47 @@ Enemy attacks already had a wind-up, but it was short and easy to miss. What cha
 - **Telegraph, by animation only (no lines or danger marks):** the shooter raises the pistol and two-hands it onto you, a glow grows at the muzzle through the wind-up, and it turns **white when the aim locks**.
 - **The aim locks 0.12 s before the shot.** Up to then the enemy tracks you; after that it fires at where you were. Sidestepping or dodging in the last moments makes the bullet miss, and the white flash is the signal to do it. Without the lock, a fast bullet aimed at your current position would have been all but impossible to avoid.
 
+## 14. Wall motion reads as 2D
+
+The simulation was already 2D inside a surface: the position is re-snapped to the plane every frame and a test checks it on all six. What did not read as 2D was the **picture**. On the left and right walls the room's perspective squashed the silhouette into a thin sliver, and sliding along the wall made it walk off into the screen.
+
+- A body pressed into the left or right wall is now drawn as a flat cut-out facing the camera at the wall's scale, so it reads as a flat figure moving across a surface. This applies to shifted enemies as well as the hero.
+- Back and front walls were already face-on. The floor and ceiling still show the figure lying in the plane.
+- Controls on the side walls are unchanged: left and right slide along the wall (toward and away from the camera), up and down climb.
+- **This is my reading of the request**, because the movement itself already could not leave the plane. If you meant something else (for example different key mappings on the side walls), tell me what you see and I will change it.
+
+## 15. The coin has a facing
+
+The coin is now a real disc with a thickness and a direction, not a screen-facing ellipse. Its shape shows where it is turned: a round face, a thin sliver edge-on, or a flat ellipse when it lies down.
+
+- **Facing is chosen like the dodge:** hold a direction when you press Size (3). W, A, D (and S) stand it in that wall's plane; **Q lays it flat facing down, E lays it flat facing up**. With nothing held it faces the way the hero faces, like a shield held up in front of him.
+- **The hit area follows the shape.** A standing coin is a wall: bullets are blocked only through its face (a bullet skimming along its edge passes) and enemies cannot walk through it. A coin lying on the floor blocks nothing but a moving one sweeps through enemies standing on it; one facing down hangs near the ceiling, which is where Force shift pins enemies.
+- It keeps its facing while it slides, so a coin thrown face-first is a ram and one thrown edge-first is a blade.
+- The coin is a little smaller than before (its height is its radius rather than 1.2 times it).
+
+## 16. A small space-shift hitbox
+
+Shift + Space used to grab everything in a cone 520 units long that opened out to 408 units to either side, which covered most of the room. It now reaches **190 units** ahead and is **50 units to either side at the hero, opening to 116 at the far end**, about the reach of a kick plus a bit. Only enemies and bullets that close are pulled in, and with nothing close the shift is refused without spending the bar. The numbers are `shiftRange` and `shiftHalfWidth` in `src/game/hero.go`, and the wedge of light drawn when you shift matches them.
+
+## 17. Momentum shift now throws things
+
+Before, Momentum stalled and dropped incoming bullets, which was hard to see and easy to miss. It now **throws things away, opposite to the way they face**, and the damage comes from what they crash into.
+
+- **Enemies** within 300 units of the hero are flung away from him at 900 units/s (they face him, so away is opposite their facing), losing whatever attack they were winding up. They slow down on their own at the usual enemy deceleration (1200 units/s squared), so a throw travels about 340 units.
+- **Damage only comes from crashing.** Sliding through open space hurts nobody. A thrown enemy takes damage and scores aura when it hits the **room's wall**, **another enemy** or **the coin**, in proportion to its speed on impact. Hitting another enemy hurts both, and the enemy it hit becomes a thrown body itself, so a throw can chain through a crowd.
+- **Enemy bullets** within reach are thrown back along the way they came, at double damage, and can hit the enemies that fired them. They are drawn in teal.
+- **The coin** is thrown too: in the direction you hold, or away from the hero if none is held. It slows at 260 units/s squared against 1200 for an enemy, so it keeps moving far longer because it is not resisting. A moving coin hits each enemy once for damage that grows with its speed and 50 aura, and an enemy thrown into any coin takes a crash hit from it.
+- For 3 seconds the hero's own thrown items are still fast, piercing and hit 4x harder.
+- Momentum always works now, with or without a coin or a direction. This replaces the rule from item 10 where a held direction took the place of the usual effect.
+
 ## Notes and assumptions
 
 - **Item 6 is open to two readings.** I read it as a complaint (the dodge ends on its own timer and you cannot stay), and made the duration resource-driven with manual early exit. If you instead want a short fixed dodge of 0.5 to 1 s, set `phaseDrain` very high or tell me and I will switch it.
 - **Item 3 says "abilities" but only names dodge.** Only dodge has a space-shift version. The other four powers behave as before (momentum acts on enemy shots, size and force act on enemies).
 - **Existing settings:** if you already have a `settings.json` from before this change, its saved keys override the new defaults (Space is still Time shift there). Use "Reset to defaults" in Settings, or delete `%APPDATA%\GameOff2026\settings.json`.
 - **Front plane:** I added it so S has somewhere to go once E became the floor. It is invisible apart from its glow. If you would rather S did something else, it is a single case in `heldSurface`.
-- **Items 9 to 13 were not in the original discussion**, so some choices are mine: the shield push replacing the usual Momentum effect (item 10), the 1.5 s duration and 34 damage of the 4D blast (item 11), and the aim lock, the two-attacker cap and the melee arc (items 12 and 13). Each is a single constant or condition.
+- **Items 14 to 17:** item 14 is my reading (see section 14). In item 17 I chose the 300 unit reach, the 900 units/s throw, the crash damage numbers and the default direction for the coin (away from the hero); "opposite to where they face" for an enemy is away from the hero because enemies face him. The old Momentum behaviour (stalling and dropping bullets) and the code behind it were removed.
+- **Items 9 to 13 were not in the original discussion**, so some choices are mine: the 1.5 s duration and 34 damage of the 4D blast (item 11), and the aim lock, the two-attacker cap and the melee arc (items 12 and 13). Each is a single constant or condition.
 - **Hero momentum:** none, by request. If a little acceleration is wanted later it only touches `Hero.Update`.
 - Not done: music, and tuning by feel. All numbers are first guesses, and the faster combat in particular needs a real play-through.
 
@@ -198,8 +237,9 @@ Enemy attacks already had a wind-up, but it was short and easy to miss. What cha
 
 - `go test ./...` passes: simulation tests (surface choice for every key combination, the hero never leaving its plane on any of the six surfaces, climbing, energy-limited stay, the shift cone and its direction mapping, projectiles and enemies keeping their along-surface momentum, projectile speed conserved, faster ejections hitting harder, enemy acceleration and deceleration, the hero stopping instantly, Shift locking the facing, checkpoint retry, sound events, hit-stop input buffering) and app tests (rebinding, settings and save round-trips, damaged files, every sound has an audible clip).
 - Pass 3 tests: every power costs exactly one bar and is refused below it; the shield push (direction, damage scales with speed, once per enemy per push, stops at the wall, fallbacks without a shield or a direction); the 4D shift (a copy beside every enemy, hero frozen in place and back at his origin, enemies frozen until the end then blasted away, needs a target and a full gauge, works from inside a surface, skips shifted enemies); the wind-up floor for melee and ranged, sidestepping a swing, the two-attacker cap, bullet speed, the aim lock, and the tell sound. I also broke the arc, the cap and the aim lock on purpose to confirm the tests catch it.
+- Pass 4 tests: the small cone (close things grabbed, far, wide and behind things not, far bullets ignored); Momentum throwing enemies away and decelerating, no damage without a crash, wall crashes scaling with speed, enemy-into-enemy crashes hurting both and chaining, a thrown enemy smashing into the coin and not passing it, reach limits, an attack being cancelled, bullets reflected back onto their shooter; the coin's facing for every key, its hit area following its shape (face, edge, lying down), blocking only through the face, standing coins acting as walls, and keeping their facing while sliding. I broke the crash rule and the cone size on purpose to confirm the tests catch them.
 - Screenshots were taken from scripted runs for the 4D shift (copies and threads, then the aftermath), the shield being pushed into an enemy and the wind-up poses, as well as the menus, every surface including the front, the shift cone grabbing enemies and bullets together, enemies sliding along the wall, and the ejected enemies slamming into the others.
 - The real build was launched and ran for several seconds with audio and storage enabled without crashing.
 - **Not verified by a person:** how the sounds actually sound, live key capture in the rebind screen, and how the new momentum feels in play (acceleration, deceleration and boost numbers are first guesses). Worth a manual try.
 
-*Prepared with Claude Code (Claude Sonnet 5.5): items 1 to 8 on 2026-11-04, items 9 to 13 on 2026-11-07.*
+*Prepared with Claude Code (Claude Sonnet 5.5): items 1 to 8 on 2026-11-04, items 9 to 13 on 2026-11-07, items 14 to 17 on 2026-11-08.*

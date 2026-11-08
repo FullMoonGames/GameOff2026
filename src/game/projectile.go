@@ -29,10 +29,8 @@ type Projectile struct {
 	FromHero  bool
 	Damage    float64
 	Life      float64
-	GravScale float64 // 0 flies straight; momentum shift sets this to 1
 	Pierce    bool
-	Slowed    bool
-	Inert     bool
+	Reflected bool // thrown back by a momentum shift
 	dodged    bool
 	hit       map[*Enemy]bool
 	spin      float64
@@ -69,7 +67,7 @@ func (p *Projectile) inWall() bool { return p.surf != SurfNone }
 // velocity along the surface and slides on it with no drag; the speed it had
 // heading into the surface is remembered and comes back out on release.
 func (p *Projectile) enterSurface(s Surface) bool {
-	if p.Inert || p.Life <= 0 || p.inWall() {
+	if p.Life <= 0 || p.inWall() {
 		return false
 	}
 	n := s.Normal()
@@ -120,21 +118,9 @@ func (p *Projectile) Update(w *World, dt float64) {
 		p.updateInWall(dt)
 		return
 	}
-	if p.Inert {
-		p.Life -= dt * 2
-		return
-	}
 	p.Life -= dt
-	p.Vel.Z -= Gravity * p.GravScale * w.gravDir * dt
 	p.Pos = p.Pos.Add(p.Vel.Scale(dt))
 
-	// A slowed projectile drops and goes dead on contact with floor or ceiling.
-	if p.GravScale > 0 && (p.Pos.Z <= 0 || p.Pos.Z >= RoomH) {
-		p.Pos.Z = max(0, min(RoomH, p.Pos.Z))
-		p.Vel = Vec3{}
-		p.Inert = true
-		return
-	}
 	if p.Pos.X < -40 || p.Pos.X > RoomW+40 || p.Pos.Y < -40 || p.Pos.Y > RoomD+40 || p.Pos.Z > RoomH+40 {
 		p.Life = 0
 		return
@@ -192,22 +178,16 @@ func (p *Projectile) hitHero(w *World) {
 	p.Life = 0
 }
 
-// momentumShift rewrites the momentum of everything in flight: incoming shots
-// stall and fall out of the air, thrown items turn into fast piercing slugs.
-func (p *Projectile) momentumShift() {
-	if p.Inert || p.inWall() {
-		return
+// reflect throws an enemy bullet straight back the way it came, harder, so it
+// can hit the enemies that fired it. Hero items and shifted bullets are left alone.
+func (p *Projectile) reflect() bool {
+	if p.FromHero || p.Life <= 0 || p.inWall() {
+		return false
 	}
-	if p.FromHero {
-		if !p.Pierce {
-			p.Pierce = true
-			p.Damage *= 4
-			p.Vel = p.Vel.Scale(2.5)
-			p.Life = max(p.Life, 1)
-		}
-		return
-	}
-	p.Slowed = true
-	p.GravScale = 1
-	p.Vel = p.Vel.Scale(0.12)
+	p.Vel = p.Vel.Scale(-1)
+	p.FromHero, p.Reflected = true, true
+	p.hit = map[*Enemy]bool{}
+	p.Damage *= 2
+	p.Life = max(p.Life, 1.5)
+	return true
 }

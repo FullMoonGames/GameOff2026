@@ -37,8 +37,8 @@ func TestSpaceShiftAlsoGrabsProjectiles(t *testing.T) {
 	w.Enemies = nil
 	faceRight(w)
 	h := w.Hero
-	ahead := newBullet(Vec3{X: h.Pos.X + 300, Y: h.Pos.Y, Z: 50}, Vec3{X: -1}, 500, 7)
-	behind := newBullet(Vec3{X: h.Pos.X - 300, Y: h.Pos.Y, Z: 50}, Vec3{X: 1}, 500, 7)
+	ahead := newBullet(Vec3{X: h.Pos.X + 120, Y: h.Pos.Y, Z: 50}, Vec3{X: -1}, 500, 7)
+	behind := newBullet(Vec3{X: h.Pos.X - 120, Y: h.Pos.Y, Z: 50}, Vec3{X: 1}, 500, 7)
 	w.Projs = []*Projectile{ahead, behind}
 	h.Energy = 2
 	step(w, 1, Input{Dimension: true, Modifier: true, MoveY: -1})

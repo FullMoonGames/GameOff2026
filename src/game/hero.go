@@ -16,7 +16,9 @@ const (
 	phaseMinStay = 0.5
 	phaseDrain   = 0.35
 
-	shiftRange = 520.0 // how far ahead the shifted space reaches
+	// The space-shift cone is small: only what is close in front of the hero.
+	shiftRange = 190.0 // how far ahead it reaches
+	shiftNear  = -30.0 // and a little behind his feet
 )
 
 // The hero fights with whatever is lying around the lab.
@@ -132,17 +134,12 @@ func (h *Hero) Update(w *World, in Input) {
 		}
 	}
 	if in.Momentum {
-		// With a coin shield out, Momentum + a direction pushes the shield that way.
-		if dir := (Vec3{X: mx, Y: my}).FlatNorm(); w.Shield != nil && dir != (Vec3{}) {
-			if w.spend(CostMomentum) {
-				w.pushShield(dir)
-			}
-		} else if w.spend(CostMomentum) {
-			w.castMomentum()
+		if w.spend(CostMomentum) {
+			w.castMomentum(Vec3{X: mx, Y: my}.FlatNorm())
 		}
 	}
 	if in.Size && w.spend(CostSize) {
-		w.castSize()
+		w.castSize(in)
 	}
 	if in.Force && w.spend(CostForce) {
 		w.castForce()
@@ -252,12 +249,16 @@ func (h *Hero) exitPhase(w *World) {
 func (h *Hero) inShiftCone(p Vec3) bool {
 	d := p.Sub(h.Pos)
 	f := d.X*h.Facing.X + d.Y*h.Facing.Y
-	if f < -30 || f > shiftRange {
+	if f < shiftNear || f > shiftRange {
 		return false
 	}
 	lateral := abs(d.X*-h.Facing.Y + d.Y*h.Facing.X)
-	return lateral <= 70+0.65*max(f, 0)
+	return lateral <= shiftHalfWidth(f)
 }
+
+// shiftHalfWidth is how far to either side of the facing line the cone reaches
+// at distance f ahead: a little wider than the hero near his feet, opening out.
+func shiftHalfWidth(f float64) float64 { return 50 + 0.35*max(f, 0) }
 
 // shiftSpace is dimension shift aimed at the space in front of the hero
 // instead of the hero. Every enemy and projectile in that space is pressed into
@@ -276,7 +277,7 @@ func (h *Hero) shiftSpace(w *World, in Input) {
 	}
 	var projs []*Projectile
 	for _, p := range w.Projs {
-		if !p.Inert && !p.inWall() && p.Life > 0 && h.inShiftCone(p.Pos) {
+		if !p.inWall() && p.Life > 0 && h.inShiftCone(p.Pos) {
 			projs = append(projs, p)
 		}
 	}

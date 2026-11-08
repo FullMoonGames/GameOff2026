@@ -1,6 +1,6 @@
-> **STATUS: IMPLEMENTED** (all 13 items). Items 1 to 6: `feature/improvements-pass-1`. Items 7 and 8: `feature/space-shift-momentum`. Items 9 to 13: `feature/improvements-pass-3`.
+> **STATUS: IMPLEMENTED** (all 17 items). Items 1 to 6: `feature/improvements-pass-1`. Items 7 and 8: `feature/space-shift-momentum`. Items 9 to 13: `feature/improvements-pass-3`. Items 14 to 17: `feature/improvements-pass-4`.
 > Details, assumptions and test notes are in [Improvements_results.md](Improvements_results.md).
-> _Watermark: reviewed and implemented by Claude Code (Claude Sonnet 5.5), items 1 to 8 on 2026-11-04, items 9 to 13 on 2026-11-07._
+> _Watermark: reviewed and implemented by Claude Code (Claude Sonnet 5.5), items 1 to 8 on 2026-11-04, items 9 to 13 on 2026-11-07, items 14 to 17 on 2026-11-08._
 
 ---
 
@@ -24,5 +24,12 @@ Added in the third pass:
 12. The mob attacks need to have a small windup (0.25 sec or something) so that their attacks are not undodgeable, and can be reacted to.
 13. Projectile speeds should increase, but at the sametime we need a telegraph animation.
 
+Added in the fourth pass (written as 1 to 4 in the request, numbered 14 to 17 here to continue the list):
+
+14. When dodging into the walls, the motion is still in 3d (The motion should only allowed in 2d when in a wall).
+15. Coin should have a direction when spawned (Similar to dodge). Right now it is only spawning in one plane. We need to make it so that the shape can be enough of an indicator to see where the coin is facing and such.
+16. Dimension push (Using dimension squish on enemies) currently has a huge hitbox (Covering the entire direction in which we are using it). We should have a smaller hit box (Only enemies and projectiles close enough will be kicked into the dimension.)
+17. Momentum shift is not doing anything right now. When used on enemies or projectiles, it should throw them in the opposite direction of where they are facing (Here inertia property comes - Enemies decelerate, the damage is only dealt if they crash into something in this case - Like our coin or the wall). The same should happen when used on the coin - It is not about continuous velocity, it is about deceleration in case of enemies (Coin can move but has lower deceleration because it is not actively resisting).
+
 ---
-_Items 1 to 8 implemented with Claude Code (Claude Sonnet 5.5) on 2026-11-04, items 9 to 13 on 2026-11-07. See [Improvements_results.md](Improvements_results.md)._
+_Items 1 to 8 implemented with Claude Code (Claude Sonnet 5.5) on 2026-11-04, items 9 to 13 on 2026-11-07, items 14 to 17 on 2026-11-08. See [Improvements_results.md](Improvements_results.md)._

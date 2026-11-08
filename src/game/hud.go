@@ -112,6 +112,6 @@ func (w *World) drawHUD(dst *ebiten.Image, pn *painter) {
 		bigText(dst, "ENTER: retry room    ESC: menu", ScreenW/2, 230, 2, colText)
 	}
 	ebitenutil.DebugPrintAt(dst,
-		"Space Dimension (hold A/D/W/S/Q/E = surface, +Shift = shift the space ahead)   2 Momentum (+direction pushes the shield)   3 Size   4 Force   5 4D shift   Esc pause",
+		"Space Dimension (hold A/D/W/S/Q/E = surface, +Shift = shift the space ahead)   2 Momentum (throws things; +direction throws the coin)   3 Size   4 Force   5 4D shift   Esc pause",
 		24, ScreenH-22)
 }

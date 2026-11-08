@@ -41,8 +41,8 @@ These are the defaults. Every action can be rebound in Settings (two keys per ac
 | K (or X) | Throw a pen, coin or tissue (auto-aimed at the nearest enemy) |
 | Space (or 1) | Dimension shift (1 bar), the dodge. Press again to leave early |
 | Hold Shift + Space | Dimension shift **the space in front of you** instead of yourself (enemies and projectiles) |
-| 2 | Momentum shift (1 bar). With the coin shield out, hold a direction and press 2 to push the shield that way |
-| 3 | Size shift (1 bar) |
+| 2 | Momentum shift (1 bar): throws nearby enemies and bullets away and the coin shield too. Hold a direction to throw the coin that way |
+| 3 | Size shift (1 bar). Hold a direction to turn the coin like the dodge surfaces (Q or E lays it flat); with none it faces where you do |
 | 4 | Force shift (1 bar) |
 | 5 (or R) | Time shift, a shift into 4D (needs a full ult gauge) |
 | Esc (or P) | Pause |
@@ -71,9 +71,9 @@ A playable vertical slice of the finalized idea below.
 - **Energy:** refills on hits, dodges, blocks and slowly over time. Every power costs 1 bar. The ult gauge fills the same way, but not during the 4D shift.
 - **Shifts**
   - *Dimension (Space):* press into any of the six surfaces (left, right, back, front, ceiling, floor). You become a flat silhouette that can only slide inside that surface, cannot be hit, and counts attacks that would have landed as dodges. There is no fixed timer: you stay at least 0.5 s, are drained 0.35 bars per second, and pop out when you run dry or press Space again. Leaving chain-strikes the nearest enemy.
-  - *Dimension on the space ahead (Shift + Space + direction):* every enemy and projectile in a cone in front of you is pressed into the chosen surface. **Momentum is preserved**: each keeps the velocity it had along the surface and slides across it, and the speed it had into the surface comes back out when it is released. Enemies then fire out toward the other enemies with a boost on top, dealing damage that grows with their speed and scoring multiple aura per hit. Projectiles re-emerge on their original trajectory.
-  - *Momentum:* incoming shots stall and drop. For 3 seconds thrown items are fast, piercing and hit 4x harder. **Combo:** with a coin shield out, holding a direction and pressing Momentum pushes the shield that way instead. Enemies it runs into take damage that grows with its speed and raise the aura meter.
-  - *Size:* a coin balloons into a shield that blocks shots and slams enemies. Nearby enemies are bound in tissue.
+  - *Dimension on the space ahead (Shift + Space + direction):* every enemy and projectile in a small cone close in front of you (about a kick's reach) is pressed into the chosen surface. **Momentum is preserved**: each keeps the velocity it had along the surface and slides across it, and the speed it had into the surface comes back out when it is released. Enemies then fire out toward the other enemies with a boost on top, dealing damage that grows with their speed and scoring multiple aura per hit. Projectiles re-emerge on their original trajectory.
+  - *Momentum:* everything within reach is thrown opposite to the way it faces. Enemies fly away from you and slow down on their own, and **take damage only if they crash** into the wall, another enemy (which is thrown in turn) or the coin. Enemy bullets are thrown back at their shooters. The coin is thrown too (in the direction you hold, or away from you) and slides on far longer than an enemy, hurting what it hits in proportion to its speed. For 3 seconds your own thrown items are also fast, piercing and hit 4x harder.
+  - *Size:* a coin balloons into a shield with a facing you can read from its shape (face-on, edge-on, or lying flat). It blocks shots through its face, walls enemies off and slams them. Nearby enemies are bound in tissue.
   - *Force:* gravity inverts for about 3 seconds, pinning enemies to the ceiling. When it ends they drop and take fall damage.
   - *Time (a shift into 4D):* time stops for 1.5 seconds and a copy of the hero appears beside every enemy at once, pummelling them while the world is frozen. When time resumes the copies vanish, the hero is back exactly where he started, and every enemy is blasted away. Needs a target.
 - **Momentum:** enemies move on velocity with acceleration and deceleration, so knockback carries and fades, and lunges surge forward. The hero has no inertia and stops the instant you let go. Projectiles fly on a constant velocity.

@@ -5,59 +5,138 @@ import (
 	"strconv"
 )
 
-// Shield is the oversized coin raised by Size Shift.
+// Shield is the oversized coin raised by Size Shift. It is a real disc with a
+// facing: Normal is the way its flat face points, so the shape alone shows which
+// way the coin is turned (a face-on disc, a thin sliver edge-on, or a flat ellipse
+// when it lies down).
 type Shield struct {
-	Pos       Vec3
-	Vel       Vec3 // set by a Momentum shift while a direction is held
+	Pos       Vec3 // X and Y of the coin's centre; its height follows from its facing
+	Normal    Vec3 // unit vector the face points along
+	Vel       Vec3 // set by a Momentum shift
 	R         float64
 	Age, Life float64
 	hit       map[*Enemy]bool // enemies already struck by the current push
 }
 
 const (
-	shieldMaxR   = 78.0
-	shieldGrowT  = 0.28
-	shieldLife   = 4.5
-	tissueRadius = 230.0
+	shieldMaxR      = 78.0
+	shieldGrowT     = 0.28
+	shieldLife      = 4.5
+	shieldHalfThick = 7.0
+	tissueRadius    = 230.0
 
-	// A shield pushed with Momentum shift slides, hurting what it runs into.
+	// A coin thrown by a Momentum shift slides on. It is not resisting, so it
+	// slows far more gently than an enemy does (enemyDecel).
 	shieldPushSpeed = 780.0
-	shieldFriction  = 640.0 // units/s^2
-	shieldPushLife  = 2.5   // the shield lasts at least this long after a push
+	shieldFriction  = 260.0 // units/s^2
+	shieldPushLife  = 3.6   // the shield lasts at least this long after a push
 	shieldMoving    = 120.0 // below this speed it is just a wall again
+
+	// Momentum shift reach: enemies and enemy bullets this close to the hero are thrown.
+	momentumRange = 300.0
 )
 
-// pushShield gives the coin shield momentum in dir (Momentum shift + a direction).
-// Enemies it hits while it travels take damage that grows with its speed, and
-// each one raises the aura meter.
+// newShield raises a coin facing n (a unit vector), at p.
+func newShield(p, n Vec3) *Shield {
+	return &Shield{Pos: p, Normal: n, R: 8, Life: shieldLife}
+}
+
+// lying reports whether the coin lies flat (facing up or down) rather than standing.
+func (s *Shield) lying() bool { return abs(s.Normal.Z) > 0.5 }
+
+// centerZ is the height of the coin's centre: standing coins rest on the floor,
+// a coin facing down hangs near the ceiling, one facing up lies on the floor.
+func (s *Shield) centerZ() float64 {
+	switch {
+	case s.Normal.Z > 0.5:
+		return 8
+	case s.Normal.Z < -0.5:
+		return RoomH - 10
+	}
+	return s.R
+}
+
+func (s *Shield) center() Vec3 { return Vec3{s.Pos.X, s.Pos.Y, s.centerZ()} }
+
+// basis returns two unit vectors spanning the coin's face.
+func (s *Shield) basis() (u, v Vec3) {
+	if s.lying() {
+		return Vec3{X: 1}, Vec3{Y: 1}
+	}
+	return Vec3{X: -s.Normal.Y, Y: s.Normal.X}, Vec3{Z: 1}
+}
+
+// overlaps reports whether a body meets the coin, and on which side of its face
+// (the sign of d). The body is a vertical capsule at x,y with radius r spanning
+// z0 to z1; a bullet is the same with z0 == z1.
+func (s *Shield) overlaps(x, y, z0, z1, r float64) (d float64, ok bool) {
+	c := s.center()
+	rel := Vec3{x - c.X, y - c.Y, max(z0, min(z1, c.Z)) - c.Z}
+	d = rel.Dot(s.Normal)
+	q := rel.Sub(s.Normal.Scale(d))
+	return d, abs(d) < shieldHalfThick+r && q.Len() < s.R+r
+}
+
+// pushShield throws the coin along dir. It slides on, slowing gently, and
+// hurts what it runs into in proportion to its speed.
 func (w *World) pushShield(dir Vec3) {
 	s := w.Shield
 	s.Vel = dir.Scale(shieldPushSpeed)
 	s.hit = map[*Enemy]bool{}
 	s.Life = max(s.Life, shieldPushLife)
-	w.ring(Vec3{s.Pos.X, s.Pos.Y, 6}, 14, colTeal, 240, 3)
-	w.flashWith(0.1, colTeal.R, colTeal.G, colTeal.B)
-	w.floatText(w.Hero.Pos.Add(Vec3{0, 0, 100}), "PUSH", colTeal)
-	w.sound(SndMomentum)
+	w.ring(s.center(), 14, colTeal, 240, 3)
 }
 
-// castMomentum: incoming shots stall and drop, thrown items turn lethal.
-func (w *World) castMomentum() {
+// castMomentum is a momentum shift. Everything close to the hero is thrown the
+// opposite way to the way it faces:
+//   - enemies are flung away from him and slow down on their own; they are only
+//     hurt if they crash into the room, another enemy or the coin,
+//   - enemy bullets are thrown back along their path and can hit their shooters,
+//   - the coin is thrown too: in the held direction if there is one, otherwise
+//     away from the hero. It slows far more gently than an enemy.
+//
+// For a few seconds the hero's own thrown items are also fast and piercing.
+func (w *World) castMomentum(dir Vec3) {
 	h := w.Hero
 	h.MomentumT = 3
-	for _, p := range w.Projs {
-		p.momentumShift()
+	for _, e := range w.Enemies {
+		if e.dead || e.inWall() || e.ejected || e.Pos.Sub(h.Pos).FlatLen() > momentumRange {
+			continue
+		}
+		e.throwAway(w, h.Pos)
 	}
-	w.ring(h.Center(), 20, colTeal, 260, 3)
+	for _, p := range w.Projs {
+		if p.Pos.Sub(h.Pos).FlatLen() <= momentumRange && p.reflect() {
+			w.burst(p.Pos, 6, colTeal, 200, 2)
+		}
+	}
+	if s := w.Shield; s != nil {
+		if dir == (Vec3{}) {
+			dir = s.Pos.Sub(h.Pos).FlatNorm()
+		}
+		if dir == (Vec3{}) {
+			dir = h.Facing
+		}
+		w.pushShield(dir)
+	}
+	w.ring(h.Center(), 24, colTeal, 330, 3)
 	w.flashWith(0.1, colTeal.R, colTeal.G, colTeal.B)
+	w.shake = max(w.shake, 6)
 	w.floatText(h.Pos.Add(Vec3{0, 0, 100}), "MOMENTUM", colTeal)
 	w.sound(SndMomentum)
 }
 
-// castSize: a pocket coin balloons into a shield, loose tissue binds nearby enemies.
-func (w *World) castSize() {
+// castSize: a pocket coin balloons into a shield, loose tissue binds nearby
+// enemies. The coin faces the way the dodge would go: the held direction names
+// the surface it lies parallel to (Q or E lays it flat), and with nothing held
+// it faces the hero's facing, like a shield.
+func (w *World) castSize(in Input) {
 	h := w.Hero
-	w.Shield = &Shield{Pos: h.Pos.Add(h.Facing.Scale(92)), R: 8, Life: shieldLife}
+	n := h.Facing
+	if s := heldSurface(in); s != SurfNone {
+		n = s.Normal()
+	}
+	w.Shield = newShield(h.Pos.Add(h.Facing.Scale(92)), n)
 	w.Shield.Pos.X = max(shieldMaxR, min(RoomW-shieldMaxR, w.Shield.Pos.X))
 	w.Shield.Pos.Y = max(30, min(RoomD-30, w.Shield.Pos.Y))
 	for _, e := range w.Enemies {
@@ -76,7 +155,6 @@ func (s *Shield) Update(w *World) {
 	s.Age += Dt
 	s.Life -= Dt
 	s.R = 8 + (shieldMaxR-8)*easeOut(min(1, s.Age/shieldGrowT))
-	cy := s.R * 1.2
 
 	speed := s.Vel.FlatLen()
 	if speed > 0 {
@@ -97,19 +175,29 @@ func (s *Shield) Update(w *World) {
 		if e.inWall() || e.ejected {
 			continue
 		}
-		d := e.Pos.Sub(s.Pos)
-		d.Z = 0
-		l := d.FlatLen()
-		if l >= s.R+e.Radius || e.Pos.Z > cy+s.R {
+		d, ok := s.overlaps(e.Pos.X, e.Pos.Y, e.Pos.Z, e.Pos.Z+e.Height, e.Radius)
+		if !ok {
 			continue
 		}
-		dir := d.FlatNorm()
-		if dir == (Vec3{}) {
-			dir = Vec3{X: 1}
+		side := 1.0
+		if d < 0 {
+			side = -1
 		}
-		switch {
+		out := Vec3{s.Normal.X, s.Normal.Y, 0}.FlatNorm().Scale(side)
+		switch crash := e.Vel.FlatLen(); {
+		case e.thrown && crash >= crashMin:
+			// A thrown enemy smashing into the coin: the coin is what hurts it.
+			e.thrown = false
+			w.hitEnemy(e, min(40, 10+0.03*crash), Vec3{}, 1.0)
+			n := w.addAura(50)
+			w.floatText(e.Pos.Add(Vec3{0, 0, e.Height + 36}), "SMASH +"+itoa(n), colYellow)
+			e.Vel = e.Vel.Scale(-0.25)
+			w.gain(0.3, 6)
+			w.hitstop = max(w.hitstop, 0.06)
+			w.shake = max(w.shake, 8)
+			w.sound(SndSlam)
 		case speed >= shieldMoving && !s.hit[e]:
-			// A moving shield is a battering ram: harder the faster it goes.
+			// A moving coin is a battering ram: harder the faster it goes.
 			s.hit[e] = true
 			fwd := s.Vel.FlatNorm()
 			w.hitEnemy(e, min(45, 10+0.035*speed), Vec3{fwd.X * (260 + 0.6*speed), fwd.Y * (260 + 0.6*speed), 140}, 0.9)
@@ -119,17 +207,20 @@ func (s *Shield) Update(w *World) {
 			w.hitstop = max(w.hitstop, 0.05)
 			w.shake = max(w.shake, 7)
 			w.sound(SndSlam)
-		case s.Age < shieldGrowT*1.5 && !e.shoved(s):
-			w.hitEnemy(e, 18, Vec3{dir.X * 560, dir.Y * 560, 120}, 0.6)
+		case s.Age < shieldGrowT*1.5 && !s.lying() && !e.shoved(s):
+			w.hitEnemy(e, 18, Vec3{out.X * 560, out.Y * 560, 120}, 0.6)
 			w.hitstop = max(w.hitstop, 0.05)
 		}
-		e.Pos = e.Pos.Add(dir.Scale(s.R + e.Radius - l))
+		if !s.lying() {
+			// A standing coin is a wall: nothing walks through it.
+			e.Pos = e.Pos.Add(out.Scale(shieldHalfThick + e.Radius - abs(d)))
+		}
 	}
 	for _, p := range w.Projs {
-		if p.FromHero || p.Inert || p.inWall() || p.Life <= 0 {
+		if p.FromHero || p.inWall() || p.Life <= 0 {
 			continue
 		}
-		if p.Pos.Sub(s.Pos).FlatLen() < s.R && p.Pos.Z < cy+s.R {
+		if _, ok := s.overlaps(p.Pos.X, p.Pos.Y, p.Pos.Z, p.Pos.Z, p.Radius*0.5); ok {
 			p.Life = 0
 			w.gain(0.3, 6)
 			n := w.addAura(20)
