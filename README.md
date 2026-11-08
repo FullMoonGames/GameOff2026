@@ -114,7 +114,7 @@ GAMEOFF_MENU=1                               # start at the main menu instead of
 GAMEOFF_ROOM=3                               # start the run at room 3
 ```
 
-Script actions: `left right up down kick throw dim mom size force time fill pause`, the held modifiers `modifier` (Shift), `ceil` (Q) and `floor` (E), and `ui:up ui:down ui:left ui:right ui:select ui:back` for the menus. `fill` maxes energy and the ult gauge.
+Script actions: `left right up down kick throw dim mom size force time fill pause` (`grav` also works for `force`), the held modifiers `modifier` (Shift), `ceil` (Q) and `floor` (E), and `ui:up ui:down ui:left ui:right ui:select ui:back` for the menus. `fill` maxes energy and the ult gauge.
 
 ## Theme
 Theme for the jam is "SHIFT"
