@@ -1,12 +1,13 @@
 # Improvements: results
 
-Outcome of the nineteen items in [Improvements.md](Improvements.md).
+Outcome of the twenty-five items in [Improvements.md](Improvements.md).
 
 - Items 1 to 6: branch `feature/improvements-pass-1` (PR #4).
 - Items 7 and 8 (a follow-up that also revised items 1, 3 and 6): branch `feature/space-shift-momentum`.
 - Items 9 to 13 (a third pass that also replaces the time shift and changes some numbers in items 4 and 7): branch `feature/improvements-pass-3`.
 - Items 14 to 17 (a fourth pass that also reworks the coin from item 10 and the cone from item 8): branch `feature/improvements-pass-4`. The request wrote these as 1 to 4; they are numbered 14 to 17 here.
 - Items 18 and 19 (a fifth pass: the old Force shift is replaced by the gravity shift, and Momentum is retuned and gets a Shift pull): branch `feature/improvements-pass-5`.
+- Items 20 to 25 (a sixth pass: gravity bends projectiles, locked rooms with a key-holding elite, elite kinds and moves, one balance file, a stronger gravity shift): branch `feature/improvements-pass-6`.
 
 | # | Request | Status |
 |---|---|---|
@@ -29,6 +30,12 @@ Outcome of the nineteen items in [Improvements.md](Improvements.md).
 | 17 | Momentum shift throws enemies, bullets and the coin; damage only from crashing | Done, replaces the old stall-and-drop (numbers retuned by item 19) |
 | 18 | Force shift becomes the gravity shift: a thrown ball that opens into a small black hole, or a white hole with Shift, combos with Momentum | Done, replaces the room-wide gravity flip (see section 18) |
 | 19 | Momentum: shorter range, more power; with Shift it pulls things toward the hero | Done (see section 19) |
+| 20 | Gravity shifts pull projectiles around and bend their paths | Done (see section 20) |
+| 21 | Connected, locked rooms; an elite drops the key to the next | Done as a chain of rooms (see section 21) |
+| 22 | Variety of elites; a slow, homing missile barrage | Done: Duelist, Rocketeer, Gunner (see section 22) |
+| 23 | Fewer enemies plus an elite; elites dodge, block, dodge-attack, jump-attack, shoot and fire missiles, all on cooldowns | Done (see section 23) |
+| 24 | Every number in one industry-standard config file | Done: `balance.toml` (see section 24) |
+| 25 | A stronger gravity shift | Done (see section 25) |
 
 ## 1. Any surface
 
@@ -247,6 +254,72 @@ The old Force shift flipped gravity for the whole room and let everything fall. 
 - **Enemy bullets are left alone while pulling.** Dragging a bullet at the hero would only hit him. "Objects" in the request is read as the coin and the enemies.
 - Pressing it inside a gravity field boosts what is in the field (section 18) in both modes.
 
+## 20. Gravity bends projectiles
+
+- Projectiles are light, so a gravity field now pulls them **4 times harder than an enemy** (`powers.gravity.projectile_pull`) and lets them speed up to 1000 units/s. A bullet, a thrown item or a missile that passes close to a black hole is swung toward it, and one that passes very close is dragged into a loop around the centre; a bullet that reaches the core is still swallowed. A white hole bends them the other way, and one fired straight at it is turned back.
+- The bend falls off with distance: a bullet 160 units from a black hole is turned about 25 degrees, one 60 units away is thrown right off its line, and one beyond the edge of the field is untouched.
+- The missiles from item 22 keep steering while in a field, but their turn rate is far weaker than the pull, so the field wins.
+
+## 21. Locked rooms, the elite's key and the door
+
+- Every room is **locked until its enemies are beaten, and an elite carries the key.** When the elite falls it drops a key where it stood; the key drifts toward the hero when he comes within 120 units, and walking over it picks it up. The door in the back wall opens only when the hero has the key **and** nothing is left alive, and walking into it starts the next room. Beating only the elite, or only the others, is not enough.
+- The door is barred and red with a padlock while it is locked, and a green opening with an arrow once it opens ("DOOR UNLOCKED"). A hero inside a wall (dimension shift) cannot use it.
+- Going through gives back 20 health and 1 energy bar (what clearing a room used to do), puts the hero at the room's entrance with one second of invulnerability, and saves the checkpoint.
+- The HUD shows what to do ("Defeat the elite: it holds the key", "Pick up the key", "Go through the door"), the elite's health bar with its name, and a small map of the previous, current and next room joined by doors (red while locked, green when open), with a key icon once it is held.
+- **"Connected rooms" is read as a chain:** each room's exit leads to the next, there is no branching map. Say if you meant a map with choices.
+
+## 22. Elite kinds (the key holders)
+
+Three kinds, taken in turn by room (Duelist in room 1, Rocketeer in room 2, Gunner in room 3, then around again, set by `rooms.elite_order`):
+
+| Kind | Health | Moves | Style |
+|---|---|---|---|
+| Duelist | 170 | slash, dodge attack, jump attack | closes in on the hero |
+| Rocketeer | 150 | missile barrage, gun burst, jump attack | slow (135 units/s), keeps 300 to 470 units away |
+| Gunner | 120 | gun bursts, jump attack | keeps 260 to 430 units away |
+
+All three can dodge and block (section 23). Their health scales by 8% per room like the others.
+
+- **Missile barrage (Rocketeer):** a 0.7 s wind-up (the launcher glows), then 5 missiles at 0.14 s intervals, fanned out over about 0.55 rad. Missiles are **slow** (launched at 340 units/s, cruising at 250, against 820 for a bullet), fly upward and straight for 0.35 s, then **home**: they steer at up to 2.7 rad/s, so they curve round on a still hero and cut a corner on a moving one, but a hero who keeps moving can make them overshoot. 12 damage each, 6 s of life. They can be stopped by the coin, avoided with a dimension shift, bent by gravity, or turned around by Momentum, after which they home on the enemies instead. The barrage is on a **6 s cooldown**, so it cannot be spammed.
+- The projectile is drawn as a small rocket with a flame and a trail, in a different colour from bullets.
+
+## 23. Fewer enemies, and the elite's moves
+
+- **Fewer enemies:** a room is now an elite plus a few others: 2 in room 1, one more every 3 rooms, at most 5 (about 40% ranged), instead of up to nine. Room 1 is two melee enemies and the Duelist.
+- **Dodge:** a quick sidestep of 230 units in 0.2 s, during which the elite is **untouchable for 0.3 s** (hits, kicks and thrown items do nothing and earn nothing). It is used when a thrown item is about to hit it (65% of the time, decided once per item, so a dodge is a gamble the player can play around) and now and then to reposition. It has a 2.4 s cooldown.
+- **Block:** a guard stance for 0.9 s that takes 25% of the damage and a third of the knockback, with a visible shield plate. It is raised when the hero is in the middle of a kick combo within 190 units (70% of the time) or when a hit is coming and the dodge is not available. Cooldown 3.2 s.
+- **Dodge attack (Duelist):** a 0.6 s crouch in place (the telegraph, with a dashed red line on the floor showing where it will go), a dash at 1100 units/s to where the hero was (untouchable while it dashes), a second short warning of 0.22 s, then the slash for 20. Because the target is fixed 0.15 s before the dash, a sidestep makes it miss.
+- **Jump attack:** a 0.9 s crouch with a red circle on the floor showing the landing (it tracks the hero and fixes 0.3 s before the leap), a 0.55 s leap, then a shockwave over 125 units for **30 damage**, followed by 0.95 s stuck on the floor. **Throughout the jump it cannot block or dodge**, and hits cannot stun it out of it, so a hero who gets out of the circle has a clear moment to hit back, and a hero in a dimension shift is not hurt.
+- **Normal attacks:** the Duelist's slash (16, 0.45 s wind-up), the Gunner's burst of 4 bullets (8 each) and the Rocketeer's burst of 2 (7 each), each with a wind-up of at least the global 0.25 s floor and its own cooldown.
+- Elites are **heavy**: stun and binding last 40% as long and throws, pulls and gravity move them 50% as hard.
+- These add telegraphs to the floor (the dash line and the landing circle). Item 4 asked for no light-based telegraphs in general; I judged the elite's two big moves need them to be fair, as item 23 asks, and kept everything else to body animation. They are two small drawing blocks in `render_elite.go` if you would rather remove them.
+
+## 24. One balance file
+
+- Every gameplay number now lives in **`src/game/balance.toml`**: health, speeds, damage, cooldowns, costs, ranges and spawn rules for the hero, the five powers, melee and ranged enemies, the elites, projectiles and rooms, plus scoring. About 340 numbers, grouped under `[hero]`, `[powers.*]`, `[enemies.*]`, `[elites.*]`, `[projectiles.*]`, `[rooms]` and `[scoring]`, each with its unit in a comment. Purely visual numbers (particles, shake, colours) and the room's dimensions stay in code.
+- It is a standard data file rather than code: TOML (comments and units, which JSON lacks), **embedded in the game** so the build is self-contained, with a typed Go model (`balance.go`), strict loading and validation:
+  - unknown keys and missing keys are errors, so a typo cannot silently do nothing;
+  - numbers must be finite and not negative, chances at most 1, health and speeds above zero, every attack's wind-up at least `min_windup`, every cooldown above zero, a power's cost no more than the energy bar, every move an elite lists must have its table and the other way round;
+  - every problem is listed at once, and `schema_version` guards against a file from another version.
+- **Tune without rebuilding:** `GAMEOFF_BALANCE=path\to\balance.toml` loads your copy instead of the built-in one, and the game refuses to start with a message naming the bad keys if it is invalid.
+- Adding a number means adding it to the TOML and to the struct in `balance.go`; a test fails if any field is left at zero without being on its short exemption list.
+- This replaced the constants spread over `consts.go`, `hero.go`, `powers.go`, `enemy.go`, `gravity.go` and `projectile.go` (about 120 names) and the inline numbers beside them. The values are the same as before apart from the intentional changes in this pass.
+- New dependency: `github.com/BurntSushi/toml` v1.6.0.
+
+## 25. A stronger gravity shift
+
+| Number | Before | After |
+|---|---|---|
+| Field radius | 170 | 215 |
+| Peak pull (units/s squared) | 3200 | 5200 |
+| Top speed the field gives | 700 | 950 |
+| Field life | 3.4 s | 4.2 s |
+| Pull on projectiles | 1x | 4x (section 20) |
+| Momentum boost ceiling | 1600 | 1900 |
+| Core crush | none | 18 damage per second inside 45 units of a black hole |
+
+Bodies are dragged in faster, crash harder (the crash damage is speed-based), stay caught longer, and the middle of a black hole now hurts. The field is still a pocket of the room (a bit over a fifth of its width), not the whole of it. All of these are in `[powers.gravity]` in the balance file.
+
 ## Notes and assumptions
 
 - **Item 6 is open to two readings.** I read it as a complaint (the dodge ends on its own timer and you cannot stay), and made the duration resource-driven with manual early exit. If you instead want a short fixed dodge of 0.5 to 1 s, set `phaseDrain` very high or tell me and I will switch it.
@@ -255,6 +328,7 @@ The old Force shift flipped gravity for the whole room and let everything fall. 
 - **Front plane:** I added it so S has somewhere to go once E became the floor. It is invisible apart from its glow. If you would rather S did something else, it is a single case in `heldSurface`.
 - **Items 14 to 17:** item 14 is my reading (see section 14). In item 17 I chose the reach, the throw speed, the crash damage numbers and the default direction for the coin (away from the hero); "opposite to where they face" for an enemy is away from the hero because enemies face him. The old Momentum behaviour (stalling and dropping bullets) and the code behind it were removed.
 - **Items 18 and 19:** the request leaves several numbers open, so these are my choices: the 170 unit field, 180 unit throw, 3.4 s life, the force curve and its 3200 peak, the 2.2 times boost, the 210 unit Momentum reach, the 1250 units/s throw and the 44 unit pull stop. The ball is aimed by the held direction (the same way the coin is) and not auto-aimed at enemies. Pulling leaves enemy bullets alone (see section 19). The old Force shift is removed outright; nothing of the room-wide gravity flip is left.
+- **Items 20 to 25:** the numbers are my choices (missile speed, turn rate and count, the elite health and damage values, the 4x projectile pull, the new gravity numbers); all are in the balance file now. Rooms are a chain, not a map (section 21). Elites are 3 kinds in a fixed order by room, not random. The old room-clear behaviour (automatic next room after 1.6 s) is gone: the door is the only way on.
 - **Items 9 to 13 were not in the original discussion**, so some choices are mine: the 1.5 s duration and 34 damage of the 4D blast (item 11), and the aim lock, the two-attacker cap and the melee arc (items 12 and 13). Each is a single constant or condition.
 - **Hero momentum:** none, by request. If a little acceleration is wanted later it only touches `Hero.Update`.
 - Not done: music, and tuning by feel. All numbers are first guesses, and the faster combat in particular needs a real play-through.
@@ -265,8 +339,9 @@ The old Force shift flipped gravity for the whole room and let everything fall. 
 - Pass 3 tests: every power costs exactly one bar and is refused below it; the shield push (direction, damage scales with speed, once per enemy per push, stops at the wall, fallbacks without a shield or a direction); the 4D shift (a copy beside every enemy, hero frozen in place and back at his origin, enemies frozen until the end then blasted away, needs a target and a full gauge, works from inside a surface, skips shifted enemies); the wind-up floor for melee and ranged, sidestepping a swing, the two-attacker cap, bullet speed, the aim lock, and the tell sound. I also broke the arc, the cap and the aim lock on purpose to confirm the tests catch it.
 - Pass 4 tests: the small cone (close things grabbed, far, wide and behind things not, far bullets ignored); Momentum throwing enemies away and decelerating, no damage without a crash, wall crashes scaling with speed, enemy-into-enemy crashes hurting both and chaining, a thrown enemy smashing into the coin and not passing it, reach limits, an attack being cancelled, bullets reflected back onto their shooter; the coin's facing for every key, its hit area following its shape (face, edge, lying down), blocking only through the face, standing coins acting as walls, and keeping their facing while sliding. I broke the crash rule and the cone size on purpose to confirm the tests catch them.
 - Pass 5 tests: the ball's flight (a bit forward, in the held direction, then opens and closes), Shift making a white hole, a black hole dragging enemies to the centre and a white hole pushing them out, force rising toward the centre, the field being small and leaving outside enemies and the hero alone, the old ceiling lift being gone, bullets swallowed or turned away, the coin dragged, enemies crashing into each other and into the wall, Momentum multiplying what is in the field and flinging a resting body, bodies outside the field being left alone, the shorter reach and stronger throw, faster reflected bullets, and the Shift pull (enemies stop in front of the hero stunned and unhurt, from any direction, far ones and bullets untouched, the coin pulled in, pulled enemies crashing). I broke the force falloff, the field boost, the pull and the bullet swallowing on purpose to confirm each is caught. Two older tests were adjusted to the new numbers (the throw is long enough to reach the far wall now, so that test stands near the left wall).
+- Pass 6 tests: the balance file (the shipped one parses; no field is left at zero; a mistyped key, a missing key, a negative number, a zero health, a wrong schema, a chance above 1, a wind-up below the floor, an unknown elite, a move without its table and the reverse, a power costing more than the bar, and broken TOML are each rejected with a message naming the problem; all problems are reported together; a file on disk overrides the built-in one; changing a number changes the game); bullets, thrown items and missiles bent toward a black hole or away from a white one, and not at all beyond the edge, a bullet aimed at a white hole turned back; one elite per room holding the key, few enemies, the three kinds in order; the room staying locked until the elite falls and the key is taken, the key alone not being enough, the door leading on with a heal and a moment of grace, a hero inside a wall unable to use it, the key drifting to the hero and a far key staying put; every elite fighting 1800 frames of mixed input without breaking; every move being announced before it lands, the missile barrage count, fan, speed and cooldown, missiles flying straight until armed, turning at their limited rate, reaching a still hero, being dodged by a dimension shift, stopped by the coin and sent back by Momentum; the slash hitting after its wind-up and missing a sidestep or a hero in a wall; the dodge attack (crouch in place, untouchable dash, second warning, damage); the jump (long crouch, no dodge or block or stun, the leap height, the shockwave radius, open while recovering); blocking taking a quarter of the damage, a kicked elite guarding, a dodge making it untouchable and then not, an elite dodging a thrown item that would hit and not dodging over and over; elites being heavy; the gunner's burst; the key dropping where the elite fell and ordinary enemies dropping none; the stronger gravity and the core crush. I broke the projectile pull, the dodge immunity, the door's key rule and the wind-up floor on purpose to confirm each is caught. One older test was removed (automatic room advance) and a few gravity tests were adjusted to the new field size.
 - Screenshots were taken from scripted runs for the gravity ball in flight, a black hole and a white hole, as well as the 4D shift (copies and threads, then the aftermath), the shield being pushed into an enemy and the wind-up poses, as well as the menus, every surface including the front, the shift cone grabbing enemies and bullets together, enemies sliding along the wall, and the ejected enemies slamming into the others.
 - The real build was launched and ran for several seconds with audio and storage enabled without crashing.
 - **Not verified by a person:** how the sounds actually sound, live key capture in the rebind screen, and how the new momentum feels in play (acceleration, deceleration and boost numbers are first guesses). Worth a manual try.
 
-*Prepared with Claude Code (Claude Sonnet 5.5): items 1 to 8 on 2026-11-04, items 9 to 13 on 2026-11-07, items 14 to 17 on 2026-11-08, items 18 and 19 on 2026-11-09.*
+*Prepared with Claude Code (Claude Sonnet 5.5): items 1 to 8 on 2026-11-04, items 9 to 13 on 2026-11-07, items 14 to 17 on 2026-11-08, items 18 and 19 on 2026-11-09, items 20 to 25 on 2026-11-11.*

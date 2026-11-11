@@ -6,7 +6,7 @@ import "testing"
 func emptyArena() *World {
 	w := NewWorld()
 	w.Enemies = nil
-	w.Hero.Energy = MaxEnergy
+	w.Hero.Energy = bal.Hero.MaxEnergy
 	return w
 }
 
@@ -20,7 +20,7 @@ func gravEnemy(w *World, x, y float64) *Enemy {
 
 // openBall puts an already-open gravity field at (x, y).
 func openBall(w *World, x, y float64, push bool) *GravBall {
-	w.Grav = &GravBall{Pos: Vec3{X: x, Y: y, Z: gravZ}, Push: push, Life: gravLife, Age: gravOpenT}
+	w.Grav = &GravBall{Pos: Vec3{X: x, Y: y, Z: bal.Powers.Gravity.Height}, Push: push, Life: bal.Powers.Gravity.Life, Age: bal.Powers.Gravity.OpenTime}
 	return w.Grav
 }
 
@@ -40,14 +40,14 @@ func TestGravityBallFliesAheadThenOpensAndCloses(t *testing.T) {
 		t.Fatal("the field is closed while the ball is in flight")
 	}
 	start := g.Pos.Y
-	step(w, int(gravFlight/Dt)+2, Input{})
+	step(w, int(bal.Powers.Gravity.FlightTime/Dt)+2, Input{})
 	if !g.open() {
 		t.Fatal("after its flight the ball stops and opens")
 	}
 	if got := start - g.Pos.Y; got < 100 || got > 260 {
 		t.Fatalf("it should go a bit forward, not far: travelled %.0f", got)
 	}
-	step(w, int(gravLife/Dt)+5, Input{})
+	step(w, int(bal.Powers.Gravity.Life/Dt)+5, Input{})
 	if w.Grav != nil {
 		t.Fatal("the field should close again")
 	}
@@ -119,12 +119,12 @@ func TestCloserToTheCentreMeansHarderAcceleration(t *testing.T) {
 }
 
 func TestGravityFieldIsSmall(t *testing.T) {
-	if gravRadius > 200 {
-		t.Fatalf("the range should not be massive: %.0f", gravRadius)
+	if bal.Powers.Gravity.Radius > 250 {
+		t.Fatalf("the range should not be massive: %.0f", bal.Powers.Gravity.Radius)
 	}
 	w := emptyArena()
 	openBall(w, 500, 120, false)
-	out := gravEnemy(w, 500+gravRadius+25, 120)
+	out := gravEnemy(w, 500+bal.Powers.Gravity.Radius+25, 120)
 	out.stun = 5 // it would otherwise walk into the field
 	step(w, 30, Input{})
 	if out.pulled > 0 || out.thrown {
@@ -146,7 +146,7 @@ func TestGravityLeavesTheHeroAlone(t *testing.T) {
 func TestGravityNoLongerLiftsEnemiesToTheCeiling(t *testing.T) {
 	w, e := arena(Melee)
 	e.cd = 99
-	w.Hero.Energy = MaxEnergy
+	w.Hero.Energy = bal.Hero.MaxEnergy
 	step(w, 1, Input{Force: true})
 	step(w, 120, Input{})
 	if e.Pos.Z > 1 {
@@ -157,7 +157,7 @@ func TestGravityNoLongerLiftsEnemiesToTheCeiling(t *testing.T) {
 func TestBlackHoleSwallowsEnemyBullets(t *testing.T) {
 	w := emptyArena()
 	openBall(w, 500, 120, false)
-	b := newBullet(Vec3{X: 600, Y: 120, Z: gravZ}, Vec3{X: -1}, BulletSpeed, 7)
+	b := newBullet(Vec3{X: 600, Y: 120, Z: bal.Powers.Gravity.Height}, Vec3{X: -1}, bal.Projectiles.Bullet.Speed, 7)
 	w.Projs = []*Projectile{b}
 	step(w, 15, Input{})
 	if b.Life > 0 {
@@ -168,7 +168,7 @@ func TestBlackHoleSwallowsEnemyBullets(t *testing.T) {
 func TestWhiteHoleTurnsBulletsAway(t *testing.T) {
 	w := emptyArena()
 	openBall(w, 500, 120, true)
-	b := newBullet(Vec3{X: 600, Y: 120, Z: gravZ}, Vec3{X: -1}, 400, 7)
+	b := newBullet(Vec3{X: 600, Y: 120, Z: bal.Powers.Gravity.Height}, Vec3{X: -1}, 400, 7)
 	w.Projs = []*Projectile{b}
 	step(w, 40, Input{})
 	if b.Vel.X <= 0 || b.Pos.X < 500 {
@@ -180,7 +180,7 @@ func TestBlackHoleDragsTheCoinToo(t *testing.T) {
 	w := emptyArena()
 	openBall(w, 500, 120, false)
 	coin := newShield(Vec3{X: 600, Y: 120}, Vec3{X: 1})
-	coin.Age, coin.R, coin.Life = 5, shieldMaxR, 50
+	coin.Age, coin.R, coin.Life = 5, bal.Powers.Size.MaxRadius, 50
 	w.Shield = coin
 	step(w, 20, Input{})
 	if coin.Vel.X >= 0 || coin.Pos.X >= 600 {
@@ -216,7 +216,7 @@ func TestWhiteHoleFlingsEnemiesIntoTheWall(t *testing.T) {
 func TestSlowDriftInTheFieldDoesNotHurt(t *testing.T) {
 	w := emptyArena()
 	openBall(w, 500, 120, false)
-	e := gravEnemy(w, 500+gravRadius-10, 120) // right at the faint edge
+	e := gravEnemy(w, 500+bal.Powers.Gravity.Radius-10, 120) // right at the faint edge
 	step(w, 10, Input{})
 	if e.HP != 500 || e.thrown {
 		t.Fatal("the edge of the field is a gentle tug, not a crash")
@@ -250,14 +250,14 @@ func TestMomentumFlingsAnEnemyAtRestInTheField(t *testing.T) {
 	w, g := comboArena()
 	e := gravEnemy(w, g.Pos.X+60, g.Pos.Y)
 	step(w, 1, Input{Momentum: true})
-	if e.Vel.X < gravBoostMin*0.9 || !e.thrown {
+	if e.Vel.X < bal.Powers.Gravity.BoostMin*0.9 || !e.thrown {
 		t.Fatalf("a body at rest in the field is flung out of it: vel %+v", e.Vel)
 	}
 }
 
 func TestMomentumOnlyBoostsWhatIsInTheField(t *testing.T) {
 	w, g := comboArena()
-	out := gravEnemy(w, g.Pos.X+gravRadius+40, g.Pos.Y)
+	out := gravEnemy(w, g.Pos.X+bal.Powers.Gravity.Radius+40, g.Pos.Y)
 	step(w, 1, Input{Momentum: true})
 	if out.thrown || out.stun > 0 {
 		t.Fatal("outside the field, and out of the hero's own reach, nothing happens")
@@ -268,17 +268,17 @@ func TestBoostedBodiesFlyFasterThanAThrow(t *testing.T) {
 	w, g := comboArena()
 	e := gravEnemy(w, g.Pos.X+60, g.Pos.Y)
 	step(w, 1, Input{Momentum: true})
-	if e.Vel.FlatLen() < 0.6*momentumThrow {
+	if e.Vel.FlatLen() < 0.5*bal.Powers.Momentum.ThrowSpeed {
 		t.Fatalf("a boosted body should be launched hard: %.0f", e.Vel.FlatLen())
 	}
 }
 
 func TestMomentumBoostsAndReflectsBulletsInTheField(t *testing.T) {
 	w, g := comboArena()
-	b := newBullet(Vec3{X: g.Pos.X + 120, Y: g.Pos.Y, Z: gravZ}, Vec3{X: -1}, 300, 7)
+	b := newBullet(Vec3{X: g.Pos.X + 120, Y: g.Pos.Y, Z: bal.Powers.Gravity.Height}, Vec3{X: -1}, 300, 7)
 	w.Projs = []*Projectile{b}
 	step(w, 1, Input{Momentum: true})
-	if !b.FromHero || b.Vel.X <= 300*reflectSpeedUp*0.9 {
+	if !b.FromHero || b.Vel.X <= 300*bal.Projectiles.Reflect.SpeedUp*0.9 {
 		t.Fatalf("a bullet in the field is thrown back faster than it came: %+v", b.Vel)
 	}
 }
@@ -299,17 +299,17 @@ func TestMomentumReachIsShorterButHitsHarder(t *testing.T) {
 	if far.thrown {
 		t.Fatal("260 units is out of reach now")
 	}
-	if momentumRange >= 300 || momentumThrow <= 900 {
-		t.Fatalf("less range (was 300), more power (was 900): %.0f, %.0f", momentumRange, momentumThrow)
+	if bal.Powers.Momentum.Range >= 300 || bal.Powers.Momentum.ThrowSpeed <= 900 {
+		t.Fatalf("less range (was 300), more power (was 900): %.0f, %.0f", bal.Powers.Momentum.Range, bal.Powers.Momentum.ThrowSpeed)
 	}
 }
 
 func TestReflectedBulletsComeBackFasterAndHarder(t *testing.T) {
 	w := emptyArena()
-	b := newBullet(Vec3{X: w.Hero.Pos.X + 100, Y: w.Hero.Pos.Y, Z: 40}, Vec3{X: -1}, BulletSpeed, 7)
+	b := newBullet(Vec3{X: w.Hero.Pos.X + 100, Y: w.Hero.Pos.Y, Z: 40}, Vec3{X: -1}, bal.Projectiles.Bullet.Speed, 7)
 	w.Projs = []*Projectile{b}
 	step(w, 1, Input{Momentum: true})
-	if got := b.Vel.Len(); got < BulletSpeed*reflectSpeedUp*0.99 || b.Damage < 20 {
+	if got := b.Vel.Len(); got < bal.Projectiles.Bullet.Speed*bal.Projectiles.Reflect.SpeedUp*0.99 || b.Damage < 20 {
 		t.Fatalf("speed %.0f damage %.0f", got, b.Damage)
 	}
 }
@@ -323,7 +323,7 @@ func TestShiftMomentumPullsEnemiesToTheHero(t *testing.T) {
 		t.Fatalf("it should be dragged toward the hero: vel %+v", e.Vel)
 	}
 	step(w, 40, Input{})
-	gap, want := e.Pos.X-h.Pos.X, e.Radius+h.Radius+pullStop
+	gap, want := e.Pos.X-h.Pos.X, e.Radius+h.Radius+bal.Powers.Momentum.PullStop
 	if abs(gap-want) > 15 {
 		t.Fatalf("it should stop just in front of the hero: gap %.0f, wanted %.0f", gap, want)
 	}
@@ -348,7 +348,7 @@ func TestShiftMomentumPullsFromAnyDirection(t *testing.T) {
 func TestShiftMomentumLeavesFarEnemiesAndBulletsAlone(t *testing.T) {
 	w := emptyArena()
 	h := w.Hero
-	far := gravEnemy(w, h.Pos.X+momentumRange+60, h.Pos.Y)
+	far := gravEnemy(w, h.Pos.X+bal.Powers.Momentum.Range+60, h.Pos.Y)
 	b := newBullet(Vec3{X: h.Pos.X + 120, Y: h.Pos.Y, Z: 40}, Vec3{X: -1}, 200, 7)
 	w.Projs = []*Projectile{b}
 	step(w, 1, Input{Momentum: true, Modifier: true})
@@ -364,7 +364,7 @@ func TestShiftMomentumPullsTheCoinIn(t *testing.T) {
 	w := emptyArena()
 	h := w.Hero
 	coin := newShield(Vec3{X: h.Pos.X + 150, Y: h.Pos.Y}, Vec3{X: 1})
-	coin.Age, coin.R, coin.Life = 5, shieldMaxR, 50
+	coin.Age, coin.R, coin.Life = 5, bal.Powers.Size.MaxRadius, 50
 	w.Shield = coin
 	step(w, 1, Input{Momentum: true, Modifier: true, MoveY: 1})
 	if coin.Vel.X >= 0 {

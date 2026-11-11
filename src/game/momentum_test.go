@@ -69,7 +69,7 @@ func TestProjectileMomentumIsConservedThroughShift(t *testing.T) {
 	if p.Pos.X >= x0 || p.Pos.Y != 0 {
 		t.Fatalf("should slide along the wall (x %.1f -> %.1f) and stay on it (y=%.1f)", x0, p.Pos.X, p.Pos.Y)
 	}
-	step(w, int(projectileHold/Dt)+5, Input{})
+	step(w, int(bal.Powers.Dimension.ProjectileHold/Dt)+5, Input{})
 	if p.inWall() {
 		t.Fatal("should have been released")
 	}
@@ -106,7 +106,7 @@ func TestEnemyMomentumCarriesThroughShift(t *testing.T) {
 	if e.Pos.Y != 0 {
 		t.Fatalf("should stay on the wall, y=%.1f", e.Pos.Y)
 	}
-	step(w, int(enemyPhaseHold/Dt)+3, Input{})
+	step(w, int(bal.Enemies.Common.PhaseHold/Dt)+3, Input{})
 	if !e.ejected {
 		t.Fatal("should be flying out")
 	}
@@ -168,7 +168,7 @@ func TestEnemiesAccelerateAndDecelerate(t *testing.T) {
 func TestFrontSurfaceHeroStaysOnPlane(t *testing.T) {
 	w, _ := arena(Melee)
 	w.Enemies = nil
-	w.Hero.Energy = MaxEnergy
+	w.Hero.Energy = bal.Hero.MaxEnergy
 	step(w, 1, Input{Dimension: true, MoveY: 1}) // S: into the front plane
 	if w.Hero.Surf != SurfFront || w.Hero.Pos.Y != RoomD {
 		t.Fatalf("expected the front plane, got %v at y=%.1f", w.Hero.Surf, w.Hero.Pos.Y)

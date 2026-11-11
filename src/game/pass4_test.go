@@ -32,8 +32,8 @@ func TestSpaceShiftOnlyGrabsWhatIsClose(t *testing.T) {
 }
 
 func TestSpaceShiftConeIsSmall(t *testing.T) {
-	if shiftRange > 250 || shiftHalfWidth(shiftRange) > 150 {
-		t.Fatalf("the cone should only reach what is close: range %.0f, half-width %.0f", shiftRange, shiftHalfWidth(shiftRange))
+	if bal.Powers.Dimension.ShiftRange > 250 || shiftHalfWidth(bal.Powers.Dimension.ShiftRange) > 150 {
+		t.Fatalf("the cone should only reach what is close: range %.0f, half-width %.0f", bal.Powers.Dimension.ShiftRange, shiftHalfWidth(bal.Powers.Dimension.ShiftRange))
 	}
 }
 
@@ -61,12 +61,12 @@ func TestMomentumThrowsEnemiesAwayFromHero(t *testing.T) {
 	e.Pos.X = w.Hero.Pos.X + 100
 	hp := e.HP
 	step(w, 1, Input{Momentum: true})
-	if !e.thrown || e.Vel.X < 0.8*momentumThrow || abs(e.Vel.Y) > 1 {
+	if !e.thrown || e.Vel.X < 0.8*bal.Powers.Momentum.ThrowSpeed || abs(e.Vel.Y) > 1 {
 		t.Fatalf("an enemy to the right should be flung right, got thrown=%v vel=%+v", e.thrown, e.Vel)
 	}
 	x := e.Pos.X
 	step(w, 10, Input{})
-	if e.Vel.X <= 0 || e.Vel.X >= momentumThrow {
+	if e.Vel.X <= 0 || e.Vel.X >= bal.Powers.Momentum.ThrowSpeed {
 		t.Fatalf("it should be slowing down on its own, vx=%.0f", e.Vel.X)
 	}
 	farthest := x
@@ -95,7 +95,7 @@ func TestThrownEnemyDecelerates(t *testing.T) {
 		}
 		prev = e.Vel.X
 	}
-	if prev <= 0 || prev > momentumThrow-enemyDecel*0.3 {
+	if prev <= 0 || prev > bal.Powers.Momentum.ThrowSpeed-bal.Enemies.Common.Decel*0.3 {
 		t.Fatalf("it should have lost speed at the enemy deceleration, vx=%.0f", prev)
 	}
 }
@@ -125,7 +125,7 @@ func TestThrownEnemyCrashingIntoAnotherHurtsBothAndChains(t *testing.T) {
 	a.cd, a.HP, a.MaxHP = 99, 500, 500
 	a.Pos.X = w.Hero.Pos.X + 70
 	// The other enemy stands just out of reach of the shift, in the thrown one's path.
-	b := newEnemy(Melee, Vec3{X: w.Hero.Pos.X + momentumRange + 20, Y: a.Pos.Y}, 1)
+	b := newEnemy(Melee, Vec3{X: w.Hero.Pos.X + bal.Powers.Momentum.Range + 20, Y: a.Pos.Y}, 1)
 	b.cd, b.HP, b.MaxHP, b.stun = 99, 500, 500, 5
 	w.Enemies = []*Enemy{a, b}
 	aura := w.Aura
@@ -150,7 +150,7 @@ func TestThrownEnemyCrashingIntoTheCoinIsHurtByIt(t *testing.T) {
 	e.cd, e.HP, e.MaxHP = 99, 500, 500
 	e.Pos = Vec3{X: w.Hero.Pos.X + 100, Y: w.Hero.Pos.Y}
 	coin := newShield(Vec3{X: w.Hero.Pos.X + 260, Y: w.Hero.Pos.Y}, Vec3{X: 1})
-	coin.Age, coin.R, coin.Life = 5, shieldMaxR, 50
+	coin.Age, coin.R, coin.Life = 5, bal.Powers.Size.MaxRadius, 50
 	w.Shield = coin
 	aura := w.Aura
 	e.throwAway(w, w.Hero.Pos)
@@ -183,8 +183,8 @@ func TestMomentumReflectsNearbyEnemyBullets(t *testing.T) {
 	w, shooter := arena(Ranged)
 	shooter.cd, shooter.HP, shooter.MaxHP = 99, 500, 500
 	shooter.Pos = Vec3{X: w.Hero.Pos.X + 400, Y: w.Hero.Pos.Y}
-	near := newBullet(Vec3{X: w.Hero.Pos.X + 120, Y: w.Hero.Pos.Y, Z: 40}, Vec3{X: -1}, BulletSpeed, 7)
-	far := newBullet(Vec3{X: w.Hero.Pos.X + 380, Y: w.Hero.Pos.Y + 150, Z: 40}, Vec3{X: -1}, BulletSpeed, 7)
+	near := newBullet(Vec3{X: w.Hero.Pos.X + 120, Y: w.Hero.Pos.Y, Z: 40}, Vec3{X: -1}, bal.Projectiles.Bullet.Speed, 7)
+	far := newBullet(Vec3{X: w.Hero.Pos.X + 380, Y: w.Hero.Pos.Y + 150, Z: 40}, Vec3{X: -1}, bal.Projectiles.Bullet.Speed, 7)
 	w.Projs = []*Projectile{near, far}
 	step(w, 1, Input{Momentum: true})
 	if near.Vel.X <= 0 || !near.FromHero || !near.Reflected {
@@ -202,7 +202,7 @@ func TestMomentumReflectsNearbyEnemyBullets(t *testing.T) {
 func TestMomentumDoesNotTouchEnemiesOutOfReach(t *testing.T) {
 	w, e := arena(Melee)
 	e.cd = 99
-	e.Pos.X = w.Hero.Pos.X + momentumRange + 80
+	e.Pos.X = w.Hero.Pos.X + bal.Powers.Momentum.Range + 80
 	step(w, 1, Input{Momentum: true})
 	if e.thrown {
 		t.Fatal("an enemy out of reach should not be thrown")
@@ -226,8 +226,8 @@ func TestMomentumCancelsAnAttackInProgress(t *testing.T) {
 
 // The coin is thrown too, but it keeps its speed far longer than an enemy.
 func TestCoinSlowsMoreGentlyThanEnemies(t *testing.T) {
-	if shieldFriction >= enemyDecel/2 {
-		t.Fatalf("the coin is not resisting, so it should decelerate much less than an enemy: %.0f vs %.0f", shieldFriction, enemyDecel)
+	if bal.Powers.Size.Friction >= bal.Enemies.Common.Decel/2 {
+		t.Fatalf("the coin is not resisting, so it should decelerate much less than an enemy: %.0f vs %.0f", bal.Powers.Size.Friction, bal.Enemies.Common.Decel)
 	}
 }
 
@@ -248,7 +248,7 @@ func TestCoinFacesTheWayTheDodgeWould(t *testing.T) {
 	for _, c := range cases {
 		w, _ := arena(Melee)
 		w.Enemies = nil
-		w.Hero.Energy = MaxEnergy
+		w.Hero.Energy = bal.Hero.MaxEnergy
 		in := c.in
 		in.Size = true
 		step(w, 1, in)
@@ -261,7 +261,7 @@ func TestCoinFacesTheWayTheDodgeWould(t *testing.T) {
 func TestCoinWithNoKeyFacesTheHeroFacing(t *testing.T) {
 	w, _ := arena(Melee)
 	w.Enemies = nil
-	w.Hero.Energy = MaxEnergy
+	w.Hero.Energy = bal.Hero.MaxEnergy
 	w.Hero.Facing = Vec3{X: 1}
 	step(w, 1, Input{Size: true})
 	if w.Shield.Normal != (Vec3{X: 1}) {
@@ -272,7 +272,7 @@ func TestCoinWithNoKeyFacesTheHeroFacing(t *testing.T) {
 // What a coin blocks depends on how it is turned.
 func TestCoinHitboxFollowsItsFacing(t *testing.T) {
 	standing := newShield(Vec3{X: 500, Y: 200}, Vec3{X: 1})
-	standing.R = shieldMaxR
+	standing.R = bal.Powers.Size.MaxRadius
 	if _, ok := standing.overlaps(500, 200+60, 0, 70, 18); !ok {
 		t.Error("a body along the face of a standing coin should touch it")
 	}
@@ -284,7 +284,7 @@ func TestCoinHitboxFollowsItsFacing(t *testing.T) {
 	}
 
 	lying := newShield(Vec3{X: 500, Y: 200}, Vec3{Z: 1})
-	lying.R = shieldMaxR
+	lying.R = bal.Powers.Size.MaxRadius
 	if _, ok := lying.overlaps(500+50, 200+30, 0, 70, 18); !ok {
 		t.Error("an enemy standing on a coin lying on the floor touches it")
 	}
@@ -298,9 +298,9 @@ func TestCoinBlocksABulletOnlyThroughItsFace(t *testing.T) {
 		w, _ := arena(Ranged)
 		w.Enemies = nil
 		c := newShield(Vec3{X: 500, Y: 200}, Vec3{X: 1})
-		c.Age, c.R, c.Life = 5, shieldMaxR, 50
+		c.Age, c.R, c.Life = 5, bal.Powers.Size.MaxRadius, 50
 		w.Shield = c
-		p := newBullet(from, dir, BulletSpeed, 7)
+		p := newBullet(from, dir, bal.Projectiles.Bullet.Speed, 7)
 		w.Projs = []*Projectile{p}
 		step(w, 30, Input{})
 		return p.Life <= 0
@@ -317,11 +317,11 @@ func TestStandingCoinIsAWallToEnemies(t *testing.T) {
 	w, e := arena(Melee)
 	e.cd = 99
 	c := newShield(Vec3{X: 500, Y: 200}, Vec3{X: 1})
-	c.Age, c.R, c.Life = 5, shieldMaxR, 50
+	c.Age, c.R, c.Life = 5, bal.Powers.Size.MaxRadius, 50
 	w.Shield = c
 	e.Pos = Vec3{X: 500 + 5, Y: 200}
 	step(w, 1, Input{})
-	if abs(e.Pos.X-500) < shieldHalfThick+e.Radius-1 {
+	if abs(e.Pos.X-500) < bal.Powers.Size.HalfThickness+e.Radius-1 {
 		t.Fatalf("an enemy overlapping the face should be pushed clear, x=%.1f", e.Pos.X)
 	}
 }
@@ -331,9 +331,9 @@ func TestPushedCoinCarriesOnWithItsFacing(t *testing.T) {
 	e.Pos = Vec3{X: 60, Y: 60}
 	e.cd = 99
 	c := newShield(Vec3{X: 300, Y: 200}, Vec3{Y: 1})
-	c.Age, c.R, c.Life = 5, shieldMaxR, 50
+	c.Age, c.R, c.Life = 5, bal.Powers.Size.MaxRadius, 50
 	w.Shield = c
-	w.Hero.Energy = MaxEnergy
+	w.Hero.Energy = bal.Hero.MaxEnergy
 	step(w, 1, Input{Momentum: true, MoveX: 1})
 	step(w, 30, Input{})
 	if c.Normal != (Vec3{Y: 1}) {

@@ -20,27 +20,7 @@ const (
 	RoomD = 420.0
 	RoomH = 260.0
 
-	Dt      = 1.0 / 60.0
-	Gravity = 1100.0
-
-	MaxHP     = 100.0
-	MaxEnergy = 5.0
-	MaxUlt    = 100.0
-)
-
-// Energy bars each shift costs. Time shift runs off the ult gauge instead.
-const (
-	CostDimension = 1
-	CostMomentum  = 1
-	CostSize      = 1
-	CostForce     = 1
-)
-
-// Projectile speeds. Enemy shots are fast, so the shooter's wind-up animation
-// is what gives the player time to react.
-const (
-	BulletSpeed = 820.0
-	ThrowSpeed  = 780.0
+	Dt = 1.0 / 60.0
 )
 
 // Catppuccin Mocha-ish palette to match the clear colour used in the prototype.

@@ -120,7 +120,7 @@ func TestPhasedHeroOnlyMovesInsideSurface(t *testing.T) {
 	for surf, axis := range pinned {
 		w, _ := arena(Melee)
 		w.Enemies = nil
-		w.Hero.Energy = MaxEnergy
+		w.Hero.Energy = bal.Hero.MaxEnergy
 		in := Input{Dimension: true}
 		switch surf {
 		case SurfBack:
@@ -155,7 +155,7 @@ func TestPhasedHeroOnlyMovesInsideSurface(t *testing.T) {
 func TestWallClimbMovesUpAndAlong(t *testing.T) {
 	w, _ := arena(Melee)
 	w.Enemies = nil
-	w.Hero.Energy = MaxEnergy
+	w.Hero.Energy = bal.Hero.MaxEnergy
 	step(w, 1, Input{Dimension: true, MoveY: -1})
 	z, x := w.Hero.Pos.Z, w.Hero.Pos.X
 	step(w, 10, Input{MoveY: -1})
@@ -181,9 +181,9 @@ func TestDimensionStayIsEnergyLimitedNotFixed(t *testing.T) {
 		}
 		return float64(n) * Dt
 	}
-	short, long := stay(1), stay(MaxEnergy)
-	if short < phaseMinStay {
-		t.Fatalf("must stay at least %.1fs, stayed %.2fs", phaseMinStay, short)
+	short, long := stay(1), stay(bal.Hero.MaxEnergy)
+	if short < bal.Powers.Dimension.MinStay {
+		t.Fatalf("must stay at least %.1fs, stayed %.2fs", bal.Powers.Dimension.MinStay, short)
 	}
 	if long <= short*2 {
 		t.Fatalf("more energy should mean a longer stay: %.2fs vs %.2fs", short, long)
@@ -289,14 +289,5 @@ func TestShieldBlocksBullets(t *testing.T) {
 	}
 	if w.Aura == 0 {
 		t.Fatal("blocking should award aura")
-	}
-}
-
-func TestRoomProgression(t *testing.T) {
-	w, _ := arena(Melee)
-	w.Enemies = nil
-	step(w, 200, Input{})
-	if w.Room != 2 || len(w.Enemies) == 0 {
-		t.Fatalf("clearing the room should start room 2, room=%d enemies=%d", w.Room, len(w.Enemies))
 	}
 }

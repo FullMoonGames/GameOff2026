@@ -1,6 +1,6 @@
-> **STATUS: IMPLEMENTED** (all 19 items). Items 1 to 6: `feature/improvements-pass-1`. Items 7 and 8: `feature/space-shift-momentum`. Items 9 to 13: `feature/improvements-pass-3`. Items 14 to 17: `feature/improvements-pass-4`. Items 18 and 19: `feature/improvements-pass-5`.
+> **STATUS: IMPLEMENTED** (all 25 items). Items 1 to 6: `feature/improvements-pass-1`. Items 7 and 8: `feature/space-shift-momentum`. Items 9 to 13: `feature/improvements-pass-3`. Items 14 to 17: `feature/improvements-pass-4`. Items 18 and 19: `feature/improvements-pass-5`. Items 20 to 25: `feature/improvements-pass-6`.
 > Details, assumptions and test notes are in [Improvements_results.md](Improvements_results.md).
-> _Watermark: reviewed and implemented by Claude Code (Claude Sonnet 5.5), items 1 to 8 on 2026-11-04, items 9 to 13 on 2026-11-07, items 14 to 17 on 2026-11-08, items 18 and 19 on 2026-11-09._
+> _Watermark: reviewed and implemented by Claude Code (Claude Sonnet 5.5), items 1 to 8 on 2026-11-04, items 9 to 13 on 2026-11-07, items 14 to 17 on 2026-11-08, items 18 and 19 on 2026-11-09, items 20 to 25 on 2026-11-11._
 
 ---
 
@@ -36,5 +36,15 @@ Added in the fifth pass:
 18. Right now, Ability 4 (Field shift) is acting in the entire room's area, and is just pulling enemies into the ceiling and letting them fall. The problem is, this power is too broken and uninteractive. As such, we are changing it. The new power, gravity shift, is now this: We throw a ball in a direction, which after going a bit forward, will start pulling everything into it (When used with shift, it will push everything away from it. Think of it like a black or white hole.) People or objects closer to its center are accelerated with high force, and the range should not be massive. This can be comboed with momentum to boost the enemy's momentum further.
 19. Right now, momentum has too much range. We need to change it. Reduce it a bit, instead make it more powerful. The other important thing is, if we use the momentum skill with shift, we will instead pull objects and enemies towards us.
 
+
+Added in the sixth pass:
+
+20. Gravity shifts should impact projectiles as well. They should be pulled around and their trajectories must be shifted.
+21. We now need to have connected rooms and such. The rooms must be locked and we need to defeat the room's enemies. One of the enemies (Elite) will drop the next room's access.
+22. We need to have a variety for Elite enemies (Key holders) - They shoot missile barrage - Slow moving but homing, multiple projectiles (Decent tracking is required).
+23. We do not need to spawn a huge number of enemies. We just need to spawn some + an Elite now. Elites have special moves - Dodge: The quickly move to a new place, can be immune to damage and such when they time properly. Block: They reduce incoming damage. Attack - They use swords, missile launchers, and guns as well. Their attacks are the following - Dodge + Attack - Telegraphed well, so that it is not unfair to suddenly move closer and damage. Jump Attack - Deals high damage, but slow, during this time they cannot block or dodge. Normal attacks with guns and missiles. They cannot spam missiles continuously, they all have cooldowns.
+24. Make it so that all the values (HP, cooldowns, damage numbers, every number of every character and enemy) are in a single config style file so that we can easily balance the game later. Make it so that it conforms to industry standards.
+25. Gravity abilities (Skill 4) are too weak. We need to make them stronger than what they are currently.
+
 ---
-_Items 1 to 8 implemented with Claude Code (Claude Sonnet 5.5) on 2026-11-04, items 9 to 13 on 2026-11-07, items 14 to 17 on 2026-11-08, items 18 and 19 on 2026-11-09. See [Improvements_results.md](Improvements_results.md)._
+_Items 1 to 8 implemented with Claude Code (Claude Sonnet 5.5) on 2026-11-04, items 9 to 13 on 2026-11-07, items 14 to 17 on 2026-11-08, items 18 and 19 on 2026-11-09, items 20 to 25 on 2026-11-11. See [Improvements_results.md](Improvements_results.md)._

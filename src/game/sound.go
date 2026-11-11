@@ -23,6 +23,8 @@ const (
 	SndDodge
 	SndBlock
 	SndTell
+	SndKey
+	SndDoor
 	SndUIMove
 	SndUISelect
 	SndUIBack

@@ -10,6 +10,7 @@ type EnemyKind int
 const (
 	Melee EnemyKind = iota
 	Ranged
+	Elite // holds the key to the next room; see elite.go
 )
 
 type enemyState int
@@ -18,42 +19,6 @@ const (
 	stChase enemyState = iota
 	stWindup
 	stStrike
-)
-
-const (
-	// Every attack is announced by body animation first. No attack lands sooner
-	// than minWindup after it starts, so a player can always react to it.
-	minWindup    = 0.25
-	meleeWindup  = 0.30
-	meleeStrike  = 0.10
-	rangedWindup = 0.36
-	aimLockTime  = 0.12 // a ranged enemy stops tracking the hero this long before firing
-
-	// At most this many enemies of one kind attack at the same moment.
-	maxAttackers = 2
-	meleeArc     = 0.35 // a swing only connects if the hero is within this dot of the swing direction
-
-	// Enemies have momentum: the AI asks for a velocity and they ramp toward it.
-	// Knockback and lunges are just velocity, and bleed off at the deceleration.
-	enemyAccel = 1300.0 // units/s^2 when speeding up
-	enemyDecel = 1200.0 // units/s^2 when slowing down or overspeed
-
-	// Speed below which a landing does no damage.
-	impactThreshold = 250.0
-
-	// A momentum shift throws enemies away from the hero. They decelerate on
-	// their own, and only damage from a crash counts.
-	momentumThrow = 1250.0
-	crashMin      = 200.0 // below this speed a bump is just a bump
-	thrownMin     = 140.0 // a thrown enemy is a normal enemy again once it slows below this
-
-	// Dimension shift on an enemy: sucked in, carried along the surface by the
-	// momentum it had, then fired back out.
-	enemyPhaseBlend = 0.25
-	enemyPhaseHold  = 0.55
-	inSurfaceDrag   = 0.8   // per second, how fast sliding inside a surface slows
-	ejectBoost      = 720.0 // extra speed added on top of preserved momentum
-	ejectTime       = 1.2
 )
 
 type Enemy struct {
@@ -74,6 +39,7 @@ type Enemy struct {
 	airborne                    bool
 	dead                        bool
 	shovedBy                    *Shield
+	el                          *elite // set for an Elite: its moves and defences
 
 	// Dimension shift: pressed into surf for phaseLeft seconds, then ejected.
 	// inVel is the momentum along the surface it carries while inside, and
@@ -98,7 +64,7 @@ type Enemy struct {
 }
 
 func newEnemy(k EnemyKind, at Vec3, hpScale float64) *Enemy {
-	e := &Enemy{Kind: k, cd: 0.3 + rand.Float64()*0.5, strafe: 1}
+	e := &Enemy{Kind: k, cd: bal.Enemies.Melee.FirstCooldown + rand.Float64()*bal.Enemies.Melee.FirstCooldownSpread, strafe: 1}
 	if rand.IntN(2) == 0 {
 		e.strafe = -1
 	}
@@ -106,10 +72,12 @@ func newEnemy(k EnemyKind, at Vec3, hpScale float64) *Enemy {
 	e.ghost = at
 	switch k {
 	case Melee:
-		e.HP, e.Radius, e.Height = 40*hpScale, 18, 78
+		m := bal.Enemies.Melee
+		e.HP, e.Radius, e.Height = m.HP*hpScale, m.Radius, m.Height
 	case Ranged:
-		e.HP, e.Radius, e.Height = 26*hpScale, 16, 72
-		e.cd = 0.6 + rand.Float64()*0.6
+		r := bal.Enemies.Ranged
+		e.HP, e.Radius, e.Height = r.HP*hpScale, r.Radius, r.Height
+		e.cd = r.FirstCooldown + rand.Float64()*r.FirstCooldownSpread
 	}
 	e.MaxHP = e.HP
 	return e
@@ -150,6 +118,10 @@ func (e *Enemy) Update(w *World, dt float64) {
 		e.updateEjected(w, dt)
 		return
 	}
+	if e.Kind == Elite {
+		e.eliteUpdate(w, dt)
+		return
+	}
 	e.ghost = e.Pos
 
 	e.want = Vec3{}
@@ -172,7 +144,7 @@ func (e *Enemy) Update(w *World, dt float64) {
 }
 
 func (e *Enemy) physics(w *World, dt float64) {
-	e.Vel.Z -= Gravity * dt
+	e.Vel.Z -= bal.World.Gravity * dt
 	e.Pos.Z += e.Vel.Z * dt
 
 	impact := math.Abs(e.Vel.Z)
@@ -180,8 +152,8 @@ func (e *Enemy) physics(w *World, dt float64) {
 	switch {
 	case e.Pos.Z <= 0:
 		e.Pos.Z = 0
-		if e.airborne && e.Vel.Z < 0 && impact > impactThreshold {
-			dmg := impact * 0.06
+		if e.airborne && e.Vel.Z < 0 && impact > bal.Enemies.Common.ImpactThreshold {
+			dmg := impact * bal.Enemies.Common.FallDamagePerSpd
 			e.stun = max(e.stun, 1.0)
 			w.shake = max(w.shake, 7)
 			w.ring(e.Pos, 12, colPeach, 200, 3)
@@ -191,11 +163,11 @@ func (e *Enemy) physics(w *World, dt float64) {
 		e.Vel.Z = 0
 	case e.Pos.Z >= top:
 		e.Pos.Z = top
-		if e.Vel.Z > impactThreshold {
+		if e.Vel.Z > bal.Enemies.Common.ImpactThreshold {
 			w.shake = max(w.shake, 6)
 			w.ring(e.Pos.Add(Vec3{0, 0, e.Height}), 10, colMauve, 180, 3)
 			w.sound(SndSlam)
-			w.hitEnemy(e, 8, Vec3{}, 0.8)
+			w.hitEnemy(e, bal.Enemies.Common.CeilingDamage, Vec3{}, 0.8)
 		}
 		e.Vel.Z = 0
 	}
@@ -207,11 +179,11 @@ func (e *Enemy) physics(w *World, dt float64) {
 	if e.pulled > 0 {
 		// Caught in a gravity field: it has no say in where it goes, and only
 		// drag slows it, so it settles at the centre instead of fighting the pull.
-		cur = cur.Scale(max(0, 1-gravDrag*dt))
+		cur = cur.Scale(max(0, 1-bal.Powers.Gravity.Drag*dt))
 	} else {
-		rate := enemyAccel
+		rate := bal.Enemies.Common.Accel
 		if e.want.FlatLen() < cur.FlatLen() {
-			rate = enemyDecel
+			rate = bal.Enemies.Common.Decel
 		}
 		dv := e.want.Sub(cur)
 		if l := dv.FlatLen(); l <= rate*dt {
@@ -237,7 +209,7 @@ func (e *Enemy) physics(w *World, dt float64) {
 	}
 	// A thrown enemy that runs into the room crashes: that is the only way it takes damage.
 	if e.thrown {
-		if hit := math.Hypot(vx-e.Vel.X, vy-e.Vel.Y); hit >= crashMin {
+		if hit := math.Hypot(vx-e.Vel.X, vy-e.Vel.Y); hit >= bal.Enemies.Common.CrashMin {
 			e.crash(w, hit, "WALL")
 			e.thrown, e.victims = false, nil
 		}
@@ -259,12 +231,15 @@ func (e *Enemy) enterSurface(w *World, s Surface) {
 	e.inNormal = max(0, -v.Dot(n))
 	e.inVel = v.Sub(n.Scale(v.Dot(n)))
 
+	if e.el != nil {
+		e.el.interrupt()
+	}
 	e.surf = s
 	e.ghost = e.Pos
 	e.Pos = s.Snap(e.Pos, e.Radius, e.Height)
 	e.surfPos = e.Pos
 	e.phaseT = 0
-	e.phaseLeft = enemyPhaseHold
+	e.phaseLeft = bal.Enemies.Common.PhaseHold
 	e.Vel = Vec3{}
 	e.state, e.airborne = stChase, false
 	w.ring(s.center(e.Pos, e.Height), 12, colPeach, 160, 3)
@@ -272,10 +247,10 @@ func (e *Enemy) enterSurface(w *World, s Surface) {
 }
 
 func (e *Enemy) updateInWall(w *World, dt float64) {
-	e.phaseT = min(1, e.phaseT+dt/enemyPhaseBlend)
+	e.phaseT = min(1, e.phaseT+dt/bal.Enemies.Common.PhaseBlend)
 
 	// Slide across the surface with the momentum it went in with.
-	e.inVel = e.inVel.Scale(max(0, 1-inSurfaceDrag*dt))
+	e.inVel = e.inVel.Scale(max(0, 1-bal.Enemies.Common.InSurfaceDrag*dt))
 	step := e.inVel.Scale(dt)
 	want := e.Pos.Add(step)
 	np := e.surf.Snap(want, e.Radius, e.Height)
@@ -321,7 +296,7 @@ func (e *Enemy) exitSurface(w *World) {
 	if best != nil {
 		dir = best.Center().Sub(e.Center()).Norm()
 	}
-	vel := e.inVel.Add(n.Scale(e.inNormal)).Add(dir.Scale(ejectBoost))
+	vel := e.inVel.Add(n.Scale(e.inNormal)).Add(dir.Scale(bal.Enemies.Common.EjectBoost))
 	switch e.surf {
 	case SurfFloor:
 		vel.Z = max(vel.Z, 0.15*vel.Len())
@@ -332,7 +307,7 @@ func (e *Enemy) exitSurface(w *World) {
 	e.surf, e.phaseT = SurfNone, 0
 	e.inVel, e.inNormal = Vec3{}, 0
 	e.ghost = e.Pos
-	e.ejected, e.ejectLeft = true, ejectTime
+	e.ejected, e.ejectLeft = true, bal.Enemies.Common.EjectTime
 	e.victims = map[*Enemy]bool{}
 	e.Vel = vel
 	w.burst(e.Center(), 14, colPeach, 260, 3)
@@ -343,6 +318,7 @@ func (e *Enemy) exitSurface(w *World) {
 // updateEjected flies the enemy on its momentum until it hits another enemy
 // (damaging and scoring for each) or slams into the room. Faster hits hurt more.
 func (e *Enemy) updateEjected(w *World, dt float64) {
+	c := bal.Enemies.Common
 	e.ghost = e.Pos
 	e.ejectLeft -= dt
 	e.Pos = e.Pos.Add(e.Vel.Scale(dt))
@@ -359,9 +335,9 @@ func (e *Enemy) updateEjected(w *World, dt float64) {
 			continue
 		}
 		e.victims[o] = true
-		dmg := min(60, 12+0.025*speed)
+		dmg := min(c.EjectHitCap, c.EjectHitBase+c.EjectHitPerSpd*speed)
 		w.hitEnemy(o, dmg, Vec3{dir.X * 560, dir.Y * 560, 160}, 0.9)
-		n := w.addAura(60)
+		n := w.addAura(bal.Scoring.ChainCrashAura)
 		w.floatText(o.Pos.Add(Vec3{0, 0, o.Height + 36}), "SLAM +"+itoa(n), colPeach)
 		w.gain(0.4, 8)
 		w.hitstop = max(w.hitstop, 0.06)
@@ -385,7 +361,7 @@ func (e *Enemy) updateEjected(w *World, dt float64) {
 			w.shake = max(w.shake, 7)
 			w.ring(e.Pos, 10, colPeach, 200, 3)
 			w.sound(SndSlam)
-			w.hitEnemy(e, min(40, 8+0.01*speed), Vec3{}, 1.1)
+			w.hitEnemy(e, min(c.EjectSlamCap, c.EjectSlamBase+c.EjectSlamPerSpd*speed), Vec3{}, 1.1)
 		}
 		// Out of time without hitting anything: keep the momentum and let
 		// the normal deceleration bleed it off.
@@ -401,8 +377,10 @@ func (e *Enemy) throwAway(w *World, from Vec3) {
 		dir = w.Hero.Facing
 	}
 	e.state, e.cd = stChase, 0.5
-	e.Vel = Vec3{dir.X * momentumThrow, dir.Y * momentumThrow, 120}
-	e.stun = max(e.stun, 1.1)
+	mo := bal.Powers.Momentum
+	v := mo.ThrowSpeed * e.pushScale()
+	e.Vel = Vec3{dir.X * v, dir.Y * v, mo.ThrowLift}
+	e.stun = max(e.stun, mo.ThrowStun*e.stunScale())
 	e.thrown = true
 	e.victims = map[*Enemy]bool{}
 	w.floatText(e.Pos.Add(Vec3{0, 0, e.Height + 24}), "THROWN", colTeal)
@@ -413,14 +391,14 @@ func (e *Enemy) throwAway(w *World, from Vec3) {
 // its deceleration brings to a stop there; anything in the way is crashed into.
 func (e *Enemy) pullIn(w *World, h *Hero) {
 	to := h.Pos.Sub(e.Pos)
-	travel := to.FlatLen() - (e.Radius + h.Radius + pullStop)
+	travel := to.FlatLen() - (e.Radius + h.Radius + bal.Powers.Momentum.PullStop)
 	dir := to.FlatNorm()
 	e.state, e.cd = stChase, 0.5
-	e.stun = max(e.stun, 1.1)
+	e.stun = max(e.stun, bal.Powers.Momentum.ThrowStun*e.stunScale())
 	if travel <= 0 || dir == (Vec3{}) {
 		return
 	}
-	v := min(momentumThrow, max(220, math.Sqrt(2*enemyDecel*travel)))
+	v := min(bal.Powers.Momentum.ThrowSpeed, max(bal.Powers.Momentum.PullMinSpeed, math.Sqrt(2*bal.Enemies.Common.Decel*travel)))
 	e.Vel = Vec3{dir.X * v, dir.Y * v, 0}
 	e.thrown = true
 	e.victims = map[*Enemy]bool{}
@@ -429,12 +407,13 @@ func (e *Enemy) pullIn(w *World, h *Hero) {
 
 // crash hurts an enemy that ran into something at speed.
 func (e *Enemy) crash(w *World, speed float64, what string) {
-	e.stun = max(e.stun, 1.0)
+	e.stun = max(e.stun, bal.Enemies.Common.CrashStun)
 	w.shake = max(w.shake, 7)
 	w.ring(e.Pos, 10, colPeach, 200, 3)
 	w.sound(SndSlam)
-	w.hitEnemy(e, min(60, 8+0.04*speed), Vec3{}, 1.0)
-	n := w.addAura(30)
+	c := bal.Enemies.Common
+	w.hitEnemy(e, min(c.CrashWallCap, c.CrashWallBase+c.CrashWallPerSpd*speed), Vec3{}, c.CrashStun)
+	n := w.addAura(bal.Scoring.CrashAura)
 	w.floatText(e.Pos.Add(Vec3{0, 0, e.Height + 36}), what+" +"+itoa(n), colPeach)
 }
 
@@ -442,7 +421,7 @@ func (e *Enemy) crash(w *World, speed float64, what string) {
 // it hits become thrown bodies themselves, so a throw can chain through a crowd.
 func (e *Enemy) updateThrown(w *World) {
 	speed := e.Vel.FlatLen()
-	if speed < thrownMin {
+	if speed < bal.Enemies.Common.ThrownMin {
 		e.thrown, e.victims = false, nil
 		return
 	}
@@ -456,12 +435,13 @@ func (e *Enemy) updateThrown(w *World) {
 			continue
 		}
 		e.victims[o] = true
-		w.hitEnemy(o, min(60, 12+0.04*speed), Vec3{dir.X * speed * 0.7, dir.Y * speed * 0.7, 80}, 0.9)
+		c := bal.Enemies.Common
+		w.hitEnemy(o, min(c.CrashEnemyCap, c.CrashEnemyBase+c.CrashEnemyPerSpd*speed), Vec3{dir.X * speed * 0.7, dir.Y * speed * 0.7, 80}, 0.9)
 		o.thrown = true
 		o.victims = map[*Enemy]bool{e: true}
-		n := w.addAura(60)
+		n := w.addAura(bal.Scoring.ChainCrashAura)
 		w.floatText(o.Pos.Add(Vec3{0, 0, o.Height + 36}), "CRASH +"+itoa(n), colPeach)
-		w.hitEnemy(e, 6, Vec3{}, 0.9) // the thrower is hurt too, and stopped short
+		w.hitEnemy(e, c.CrashSelfDamage, Vec3{}, 0.9) // the thrower is hurt too, and stopped short
 		e.Vel = e.Vel.Scale(0.35)
 		w.hitstop = max(w.hitstop, 0.06)
 		w.shake = max(w.shake, 8)
@@ -478,32 +458,33 @@ func (e *Enemy) meleeAI(w *World, dt float64) {
 	dist := to.FlatLen()
 	dir := to.FlatNorm()
 
+	m := bal.Enemies.Melee
 	switch e.state {
 	case stChase:
 		e.cd -= dt
-		if dist > e.Radius+h.Radius+30 {
-			e.walk(dir, 175, dt)
+		if dist > e.Radius+h.Radius+m.StopDistance {
+			e.walk(dir, m.MoveSpeed, dt)
 		}
-		if dist <= 125 && e.cd <= 0 && w.attackers(Melee) < maxAttackers {
-			e.state, e.timer, e.atkDir = stWindup, max(minWindup, meleeWindup), dir
+		if dist <= m.AttackRange && e.cd <= 0 && w.attackers(Melee) < bal.Enemies.Common.MaxAttackers {
+			e.state, e.timer, e.atkDir = stWindup, max(bal.Enemies.Common.MinWindup, m.Windup), dir
 			e.tell = 0.12
 			w.sound(SndTell)
 		}
 	case stWindup:
 		e.timer -= dt
 		if e.timer <= 0 {
-			e.state, e.timer = stStrike, meleeStrike
+			e.state, e.timer = stStrike, m.StrikeTime
 			// Lunge on momentum: the body surges forward and bleeds the speed off.
-			e.Vel.X, e.Vel.Y = e.atkDir.X*360, e.atkDir.Y*360
+			e.Vel.X, e.Vel.Y = e.atkDir.X*m.LungeSpeed, e.atkDir.Y*m.LungeSpeed
 			lunged := e.Pos.Add(e.atkDir.Scale(34))
-			reach := e.Radius + h.Radius + 46
+			reach := e.Radius + h.Radius + m.Reach
 			// The swing has a direction: sidestepping it makes the enemy whiff.
-			inArc := dir.X*e.atkDir.X+dir.Y*e.atkDir.Y > meleeArc
+			inArc := dir.X*e.atkDir.X+dir.Y*e.atkDir.Y > m.ArcDot
 			if inArc && h.Pos.Sub(lunged).FlatLen() < reach && math.Abs(h.Pos.Z-e.Pos.Z) < 90 {
 				if h.Phased {
 					w.dodged(h.Pos)
 				} else {
-					w.damageHero(10, lunged)
+					w.damageHero(m.Damage, lunged)
 				}
 			}
 			w.burst(e.Pos.Add(e.atkDir.Scale(30)).Add(Vec3{0, 0, 40}), 6, colRed, 200, 3)
@@ -511,7 +492,7 @@ func (e *Enemy) meleeAI(w *World, dt float64) {
 	case stStrike:
 		e.timer -= dt
 		if e.timer <= 0 {
-			e.state, e.cd = stChase, 0.5
+			e.state, e.cd = stChase, m.Recovery
 		}
 	}
 }
@@ -522,19 +503,20 @@ func (e *Enemy) rangedAI(w *World, dt float64) {
 	dist := to.FlatLen()
 	dir := to.FlatNorm()
 
+	r := bal.Enemies.Ranged
 	switch e.state {
 	case stChase:
 		e.cd -= dt
 		switch {
-		case dist < 230:
-			e.walk(dir.Scale(-1), 150, dt)
-		case dist > 340:
-			e.walk(dir, 150, dt)
+		case dist < r.RetreatDistance:
+			e.walk(dir.Scale(-1), r.MoveSpeed, dt)
+		case dist > r.ApproachDistance:
+			e.walk(dir, r.MoveSpeed, dt)
 		default:
-			e.walk(Vec3{-dir.Y * e.strafe, dir.X * e.strafe, 0}, 100, dt)
+			e.walk(Vec3{-dir.Y * e.strafe, dir.X * e.strafe, 0}, r.StrafeSpeed, dt)
 		}
-		if e.cd <= 0 && dist < 580 && w.attackers(Ranged) < maxAttackers {
-			e.state, e.timer = stWindup, max(minWindup, rangedWindup)
+		if e.cd <= 0 && dist < r.AttackRange && w.attackers(Ranged) < bal.Enemies.Common.MaxAttackers {
+			e.state, e.timer = stWindup, max(bal.Enemies.Common.MinWindup, r.Windup)
 			e.tell = 0.12
 			e.aim = h.Center()
 			w.sound(SndTell)
@@ -544,17 +526,17 @@ func (e *Enemy) rangedAI(w *World, dt float64) {
 		e.timer -= dt
 		// Track the hero until just before the shot, then commit: a sidestep or
 		// a dodge in the last moments makes the bullet miss.
-		if e.timer > aimLockTime {
+		if e.timer > r.AimLock {
 			e.aim = h.Center()
 		}
 		if e.timer <= 0 {
 			from := e.Pos.Add(Vec3{0, 0, e.Height * 0.65})
 			aim := e.aim.Sub(from).Norm()
-			w.Projs = append(w.Projs, newBullet(from, aim, BulletSpeed, 7))
+			w.Projs = append(w.Projs, newBullet(from, aim, bal.Projectiles.Bullet.Speed, r.Damage))
 			e.fireVis = 0.1
 			w.sound(SndShoot)
-			e.state, e.cd = stChase, 0.9+rand.Float64()*0.5
-			if rand.IntN(3) == 0 {
+			e.state, e.cd = stChase, r.Cooldown+rand.Float64()*r.CooldownSpread
+			if rand.Float64() < r.StrafeFlipChance {
 				e.strafe = -e.strafe
 			}
 		}

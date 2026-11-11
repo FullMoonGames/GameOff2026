@@ -1,0 +1,719 @@
+package game
+
+import (
+	_ "embed"
+	"fmt"
+	"math"
+	"os"
+	"reflect"
+	"slices"
+	"strings"
+
+	"github.com/BurntSushi/toml"
+)
+
+// Balance is every tunable gameplay number, loaded from balance.toml. The file
+// is the single source of truth: the structs below only give its keys a type.
+// Adding a number means adding it to both, and the loader refuses a file that
+// has a key the structs do not know, or lacks one they expect.
+type Balance struct {
+	SchemaVersion int `toml:"schema_version"`
+
+	World       WorldCfg       `toml:"world"`
+	Scoring     ScoringCfg     `toml:"scoring"`
+	Hero        HeroCfg        `toml:"hero"`
+	Powers      PowersCfg      `toml:"powers"`
+	Enemies     EnemiesCfg     `toml:"enemies"`
+	Projectiles ProjectilesCfg `toml:"projectiles"`
+	Rooms       RoomsCfg       `toml:"rooms"`
+	Elites      ElitesCfg      `toml:"elites"`
+}
+
+// balanceSchema is the schema_version this build understands.
+const balanceSchema = 1
+
+type WorldCfg struct {
+	Gravity        float64 `toml:"gravity"`
+	RetryMinHP     float64 `toml:"retry_min_hp"`
+	RetryMinEnergy float64 `toml:"retry_min_energy"`
+}
+
+type ScoringCfg struct {
+	ComboWindow    float64 `toml:"combo_window"`
+	ComboStep      float64 `toml:"combo_step"`
+	HitAura        float64 `toml:"hit_aura"`
+	KillAura       float64 `toml:"kill_aura"`
+	DodgeAura      float64 `toml:"dodge_aura"`
+	DodgeEnergy    float64 `toml:"dodge_energy"`
+	DodgeUlt       float64 `toml:"dodge_ult"`
+	CrashAura      float64 `toml:"crash_aura"`
+	ChainCrashAura float64 `toml:"chain_crash_aura"`
+	SmashAura      float64 `toml:"smash_aura"`
+	BlockAura      float64 `toml:"block_aura"`
+	BlastAura      float64 `toml:"blast_aura"`
+}
+
+type HeroCfg struct {
+	MaxHP               float64  `toml:"max_hp"`
+	MaxEnergy           float64  `toml:"max_energy"`
+	MaxUlt              float64  `toml:"max_ult"`
+	StartEnergy         float64  `toml:"start_energy"`
+	EnergyRegen         float64  `toml:"energy_regen"`
+	MoveSpeed           float64  `toml:"move_speed"`
+	Radius              float64  `toml:"radius"`
+	Height              float64  `toml:"height"`
+	HurtInvulnerability float64  `toml:"hurt_invulnerability"`
+	HurtKnockback       float64  `toml:"hurt_knockback"`
+	Kick                KickCfg  `toml:"kick"`
+	Throw               ThrowCfg `toml:"throw"`
+}
+
+type KickCfg struct {
+	Cooldown          float64 `toml:"cooldown"`
+	ComboWindow       float64 `toml:"combo_window"`
+	Lunge             float64 `toml:"lunge"`
+	Reach             float64 `toml:"reach"`
+	FrontDot          float64 `toml:"front_dot"`
+	HeightTolerance   float64 `toml:"height_tolerance"`
+	AutoAimRange      float64 `toml:"auto_aim_range"`
+	Damage            float64 `toml:"damage"`
+	Knockback         float64 `toml:"knockback"`
+	Stun              float64 `toml:"stun"`
+	EnergyGain        float64 `toml:"energy_gain"`
+	UltGain           float64 `toml:"ult_gain"`
+	FinisherDamage    float64 `toml:"finisher_damage"`
+	FinisherKnockback float64 `toml:"finisher_knockback"`
+	FinisherLift      float64 `toml:"finisher_lift"`
+}
+
+type ThrowCfg struct {
+	Cooldown       float64 `toml:"cooldown"`
+	Speed          float64 `toml:"speed"`
+	AutoAimRange   float64 `toml:"auto_aim_range"`
+	Life           float64 `toml:"life"`
+	PenDamage      float64 `toml:"pen_damage"`
+	CoinDamage     float64 `toml:"coin_damage"`
+	TissueDamage   float64 `toml:"tissue_damage"`
+	TissueBind     float64 `toml:"tissue_bind"`
+	KnockBase      float64 `toml:"knock_base"`
+	KnockPerDamage float64 `toml:"knock_per_damage"`
+	Stun           float64 `toml:"stun"`
+	EnergyGain     float64 `toml:"energy_gain"`
+	UltGain        float64 `toml:"ult_gain"`
+}
+
+type PowersCfg struct {
+	Dimension DimensionCfg `toml:"dimension"`
+	Momentum  MomentumCfg  `toml:"momentum"`
+	Size      SizeCfg      `toml:"size"`
+	Gravity   GravityCfg   `toml:"gravity"`
+	Time      TimeCfg      `toml:"time"`
+}
+
+type DimensionCfg struct {
+	Cost            float64 `toml:"cost"`
+	BlendTime       float64 `toml:"blend_time"`
+	MinStay         float64 `toml:"min_stay"`
+	DrainPerSecond  float64 `toml:"drain_per_second"`
+	SlideSpeedMult  float64 `toml:"slide_speed_mult"`
+	ChainRange      float64 `toml:"chain_range"`
+	ChainDamage     float64 `toml:"chain_damage"`
+	ChainKnockback  float64 `toml:"chain_knockback"`
+	ChainLift       float64 `toml:"chain_lift"`
+	ChainStun       float64 `toml:"chain_stun"`
+	ChainEnergyGain float64 `toml:"chain_energy_gain"`
+	ChainUltGain    float64 `toml:"chain_ult_gain"`
+	ShiftRange      float64 `toml:"shift_range"`
+	ShiftNear       float64 `toml:"shift_near" neg:"ok"`
+	ShiftHalfWidth  float64 `toml:"shift_half_width"`
+	ShiftWiden      float64 `toml:"shift_widen"`
+	ProjectileHold  float64 `toml:"projectile_hold"`
+}
+
+type MomentumCfg struct {
+	Cost           float64 `toml:"cost"`
+	Range          float64 `toml:"range"`
+	ThrowSpeed     float64 `toml:"throw_speed"`
+	ThrowStun      float64 `toml:"throw_stun"`
+	ThrowLift      float64 `toml:"throw_lift"`
+	PullStop       float64 `toml:"pull_stop"`
+	PullMinSpeed   float64 `toml:"pull_min_speed"`
+	ItemWindow     float64 `toml:"item_window"`
+	ItemSpeedMult  float64 `toml:"item_speed_mult"`
+	ItemDamageMult float64 `toml:"item_damage_mult"`
+}
+
+type SizeCfg struct {
+	Cost          float64 `toml:"cost"`
+	MaxRadius     float64 `toml:"max_radius"`
+	GrowTime      float64 `toml:"grow_time"`
+	Life          float64 `toml:"life"`
+	HalfThickness float64 `toml:"half_thickness"`
+	SpawnDistance float64 `toml:"spawn_distance"`
+	TissueRadius  float64 `toml:"tissue_radius"`
+	TissueBind    float64 `toml:"tissue_bind"`
+	PushSpeed     float64 `toml:"push_speed"`
+	Friction      float64 `toml:"friction"`
+	PushLife      float64 `toml:"push_life"`
+	MovingSpeed   float64 `toml:"moving_speed"`
+	RamBase       float64 `toml:"ram_base"`
+	RamPerSpeed   float64 `toml:"ram_per_speed"`
+	RamCap        float64 `toml:"ram_cap"`
+	RamStun       float64 `toml:"ram_stun"`
+	SmashBase     float64 `toml:"smash_base"`
+	SmashPerSpeed float64 `toml:"smash_per_speed"`
+	SmashCap      float64 `toml:"smash_cap"`
+	ShoveDamage   float64 `toml:"shove_damage"`
+	ShoveKnock    float64 `toml:"shove_knockback"`
+	EnergyGain    float64 `toml:"energy_gain"`
+	UltGain       float64 `toml:"ult_gain"`
+}
+
+type GravityCfg struct {
+	Cost               float64 `toml:"cost"`
+	BallSpeed          float64 `toml:"ball_speed"`
+	FlightTime         float64 `toml:"flight_time"`
+	Life               float64 `toml:"life"`
+	Radius             float64 `toml:"radius"`
+	Height             float64 `toml:"height"`
+	PeakAccel          float64 `toml:"peak_accel"`
+	OpenTime           float64 `toml:"open_time"`
+	MaxSpeed           float64 `toml:"max_speed"`
+	Drag               float64 `toml:"drag"`
+	Hold               float64 `toml:"hold"`
+	CoreRadius         float64 `toml:"core_radius"`
+	ProjectilePull     float64 `toml:"projectile_pull"`
+	ProjectileMaxSpeed float64 `toml:"projectile_max_speed"`
+	CoinPullMult       float64 `toml:"coin_pull_mult"`
+	Boost              float64 `toml:"boost"`
+	BoostMin           float64 `toml:"boost_min"`
+	BoostMax           float64 `toml:"boost_max"`
+	CoreDamageRadius   float64 `toml:"core_damage_radius"`
+	CoreDamagePerSec   float64 `toml:"core_damage_per_second"`
+}
+
+type TimeCfg struct {
+	Duration       float64 `toml:"duration"`
+	AppearTime     float64 `toml:"appear_time"`
+	StrikeInterval float64 `toml:"strike_interval"`
+	Damage         float64 `toml:"damage"`
+	Knockback      float64 `toml:"knockback"`
+	Lift           float64 `toml:"lift"`
+	Stun           float64 `toml:"stun"`
+}
+
+type EnemiesCfg struct {
+	Common CommonEnemyCfg `toml:"common"`
+	Melee  MeleeCfg       `toml:"melee"`
+	Ranged RangedCfg      `toml:"ranged"`
+}
+
+type CommonEnemyCfg struct {
+	Accel            float64 `toml:"accel"`
+	Decel            float64 `toml:"decel"`
+	ImpactThreshold  float64 `toml:"impact_threshold"`
+	FallDamagePerSpd float64 `toml:"fall_damage_per_speed"`
+	CeilingDamage    float64 `toml:"ceiling_damage"`
+	CrashMin         float64 `toml:"crash_min"`
+	ThrownMin        float64 `toml:"thrown_min"`
+	CrashWallBase    float64 `toml:"crash_wall_base"`
+	CrashWallPerSpd  float64 `toml:"crash_wall_per_speed"`
+	CrashWallCap     float64 `toml:"crash_wall_cap"`
+	CrashEnemyBase   float64 `toml:"crash_enemy_base"`
+	CrashEnemyPerSpd float64 `toml:"crash_enemy_per_speed"`
+	CrashEnemyCap    float64 `toml:"crash_enemy_cap"`
+	CrashSelfDamage  float64 `toml:"crash_self_damage"`
+	CrashStun        float64 `toml:"crash_stun"`
+	MinWindup        float64 `toml:"min_windup"`
+	MaxAttackers     int     `toml:"max_attackers"`
+	PhaseBlend       float64 `toml:"phase_blend"`
+	PhaseHold        float64 `toml:"phase_hold"`
+	InSurfaceDrag    float64 `toml:"in_surface_drag"`
+	EjectBoost       float64 `toml:"eject_boost"`
+	EjectTime        float64 `toml:"eject_time"`
+	EjectHitBase     float64 `toml:"eject_hit_base"`
+	EjectHitPerSpd   float64 `toml:"eject_hit_per_speed"`
+	EjectHitCap      float64 `toml:"eject_hit_cap"`
+	EjectSlamBase    float64 `toml:"eject_slam_base"`
+	EjectSlamPerSpd  float64 `toml:"eject_slam_per_speed"`
+	EjectSlamCap     float64 `toml:"eject_slam_cap"`
+}
+
+type MeleeCfg struct {
+	HP                  float64 `toml:"hp"`
+	Radius              float64 `toml:"radius"`
+	Height              float64 `toml:"height"`
+	MoveSpeed           float64 `toml:"move_speed"`
+	StopDistance        float64 `toml:"stop_distance"`
+	AttackRange         float64 `toml:"attack_range"`
+	Windup              float64 `toml:"windup"`
+	StrikeTime          float64 `toml:"strike_time"`
+	LungeSpeed          float64 `toml:"lunge_speed"`
+	Damage              float64 `toml:"damage"`
+	Reach               float64 `toml:"reach"`
+	ArcDot              float64 `toml:"arc_dot"`
+	HeightTolerance     float64 `toml:"height_tolerance"`
+	Recovery            float64 `toml:"recovery"`
+	FirstCooldown       float64 `toml:"first_cooldown"`
+	FirstCooldownSpread float64 `toml:"first_cooldown_spread"`
+}
+
+type RangedCfg struct {
+	HP                  float64 `toml:"hp"`
+	Radius              float64 `toml:"radius"`
+	Height              float64 `toml:"height"`
+	MoveSpeed           float64 `toml:"move_speed"`
+	StrafeSpeed         float64 `toml:"strafe_speed"`
+	RetreatDistance     float64 `toml:"retreat_distance"`
+	ApproachDistance    float64 `toml:"approach_distance"`
+	AttackRange         float64 `toml:"attack_range"`
+	Windup              float64 `toml:"windup"`
+	AimLock             float64 `toml:"aim_lock"`
+	Damage              float64 `toml:"damage"`
+	Cooldown            float64 `toml:"cooldown"`
+	CooldownSpread      float64 `toml:"cooldown_spread"`
+	FirstCooldown       float64 `toml:"first_cooldown"`
+	FirstCooldownSpread float64 `toml:"first_cooldown_spread"`
+	StrafeFlipChance    float64 `toml:"strafe_flip_chance"`
+}
+
+type ProjectilesCfg struct {
+	Bullet  BulletCfg  `toml:"bullet"`
+	Missile MissileCfg `toml:"missile"`
+	Reflect ReflectCfg `toml:"reflect"`
+}
+
+type BulletCfg struct {
+	Speed  float64 `toml:"speed"`
+	Life   float64 `toml:"life"`
+	Radius float64 `toml:"radius"`
+}
+
+type MissileCfg struct {
+	LaunchSpeed float64 `toml:"launch_speed"`
+	CruiseSpeed float64 `toml:"cruise_speed"`
+	Accel       float64 `toml:"accel"`
+	TurnRate    float64 `toml:"turn_rate"`
+	ArmTime     float64 `toml:"arm_time"`
+	Life        float64 `toml:"life"`
+	Radius      float64 `toml:"radius"`
+	Damage      float64 `toml:"damage"`
+	LaunchClimb float64 `toml:"launch_climb"`
+}
+
+type ReflectCfg struct {
+	SpeedUp    float64 `toml:"speed_up"`
+	DamageMult float64 `toml:"damage_mult"`
+	MinLife    float64 `toml:"min_life"`
+}
+
+type RoomsCfg struct {
+	HPScalePerRoom         float64  `toml:"hp_scale_per_room"`
+	RegularBase            int      `toml:"regular_base"`
+	RegularPerRooms        int      `toml:"regular_per_rooms"`
+	RegularMax             int      `toml:"regular_max"`
+	RangedShare            float64  `toml:"ranged_share"`
+	SpawnMargin            float64  `toml:"spawn_margin"`
+	SpawnMinHeroDistance   float64  `toml:"spawn_min_hero_distance"`
+	EliteOrder             []string `toml:"elite_order"`
+	ClearHealHP            float64  `toml:"clear_heal_hp"`
+	ClearEnergy            float64  `toml:"clear_energy"`
+	ArrivalInvulnerability float64  `toml:"arrival_invulnerability"`
+	KeyPickupRadius        float64  `toml:"key_pickup_radius"`
+	KeyMagnetRadius        float64  `toml:"key_magnet_radius"`
+	KeyMagnetSpeed         float64  `toml:"key_magnet_speed"`
+	DoorXFraction          float64  `toml:"door_x_fraction"`
+	DoorHalfWidth          float64  `toml:"door_half_width"`
+	DoorDepth              float64  `toml:"door_depth"`
+}
+
+type ElitesCfg struct {
+	Common    EliteCommonCfg `toml:"common"`
+	Duelist   EliteCfg       `toml:"duelist"`
+	Rocketeer EliteCfg       `toml:"rocketeer"`
+	Gunner    EliteCfg       `toml:"gunner"`
+}
+
+type EliteCommonCfg struct {
+	StunScale        float64 `toml:"stun_scale"`
+	PushScale        float64 `toml:"push_scale"`
+	AttackPause      float64 `toml:"attack_pause"`
+	BlockDamageMult  float64 `toml:"block_damage_mult"`
+	BlockKnockMult   float64 `toml:"block_knock_mult"`
+	BlockDuration    float64 `toml:"block_duration"`
+	BlockCooldown    float64 `toml:"block_cooldown"`
+	BlockRange       float64 `toml:"block_range"`
+	BlockChance      float64 `toml:"block_chance"`
+	DodgeDistance    float64 `toml:"dodge_distance"`
+	DodgeTime        float64 `toml:"dodge_time"`
+	DodgeImmuneTime  float64 `toml:"dodge_immune_time"`
+	DodgeCooldown    float64 `toml:"dodge_cooldown"`
+	DodgeReactTime   float64 `toml:"dodge_react_time"`
+	DodgeReactChance float64 `toml:"dodge_react_chance"`
+	DodgeIdleChance  float64 `toml:"dodge_idle_chance"`
+	KeyBobHeight     float64 `toml:"key_bob_height"`
+}
+
+// EliteCfg is one kind of elite. Moves names what it can do, and each name needs
+// its table below (and nothing else may have one).
+type EliteCfg struct {
+	Name      string   `toml:"name"`
+	HP        float64  `toml:"hp"`
+	Radius    float64  `toml:"radius"`
+	Height    float64  `toml:"height"`
+	MoveSpeed float64  `toml:"move_speed"`
+	KeepMin   float64  `toml:"keep_min"`
+	KeepMax   float64  `toml:"keep_max"`
+	CanBlock  bool     `toml:"can_block"`
+	CanDodge  bool     `toml:"can_dodge"`
+	Moves     []string `toml:"moves"`
+
+	Slash       *SlashCfg       `toml:"slash"`
+	DodgeAttack *DodgeAttackCfg `toml:"dodge_attack"`
+	Jump        *JumpCfg        `toml:"jump"`
+	Gun         *GunCfg         `toml:"gun"`
+	Missiles    *MissilesCfg    `toml:"missiles"`
+}
+
+type SlashCfg struct {
+	MinRange   float64 `toml:"min_range"`
+	MaxRange   float64 `toml:"max_range"`
+	Windup     float64 `toml:"windup"`
+	StrikeTime float64 `toml:"strike_time"`
+	LungeSpeed float64 `toml:"lunge_speed"`
+	Damage     float64 `toml:"damage"`
+	Reach      float64 `toml:"reach"`
+	ArcDot     float64 `toml:"arc_dot"`
+	Recovery   float64 `toml:"recovery"`
+	Cooldown   float64 `toml:"cooldown"`
+}
+
+type DodgeAttackCfg struct {
+	MinRange     float64 `toml:"min_range"`
+	MaxRange     float64 `toml:"max_range"`
+	Windup       float64 `toml:"windup"`
+	LockTime     float64 `toml:"lock_time"`
+	DashSpeed    float64 `toml:"dash_speed"`
+	DashStop     float64 `toml:"dash_stop"`
+	FollowWindup float64 `toml:"follow_windup"`
+	StrikeTime   float64 `toml:"strike_time"`
+	Damage       float64 `toml:"damage"`
+	Reach        float64 `toml:"reach"`
+	ArcDot       float64 `toml:"arc_dot"`
+	Recovery     float64 `toml:"recovery"`
+	Cooldown     float64 `toml:"cooldown"`
+}
+
+type JumpCfg struct {
+	MinRange float64 `toml:"min_range"`
+	MaxRange float64 `toml:"max_range"`
+	Windup   float64 `toml:"windup"`
+	LockTime float64 `toml:"lock_time"`
+	AirTime  float64 `toml:"air_time"`
+	Apex     float64 `toml:"apex"`
+	Radius   float64 `toml:"radius"`
+	Damage   float64 `toml:"damage"`
+	Recovery float64 `toml:"recovery"`
+	Cooldown float64 `toml:"cooldown"`
+}
+
+type GunCfg struct {
+	MinRange float64 `toml:"min_range"`
+	MaxRange float64 `toml:"max_range"`
+	Windup   float64 `toml:"windup"`
+	AimLock  float64 `toml:"aim_lock"`
+	Burst    int     `toml:"burst"`
+	Interval float64 `toml:"interval"`
+	Damage   float64 `toml:"damage"`
+	Spread   float64 `toml:"spread"`
+	Recovery float64 `toml:"recovery"`
+	Cooldown float64 `toml:"cooldown"`
+}
+
+type MissilesCfg struct {
+	MinRange float64 `toml:"min_range"`
+	MaxRange float64 `toml:"max_range"`
+	Windup   float64 `toml:"windup"`
+	Count    int     `toml:"count"`
+	Interval float64 `toml:"interval"`
+	Fan      float64 `toml:"fan"`
+	Recovery float64 `toml:"recovery"`
+	Cooldown float64 `toml:"cooldown"`
+}
+
+// Elite returns the elite kind with that key ("duelist", "rocketeer", "gunner").
+func (b *Balance) Elite(kind string) *EliteCfg {
+	switch kind {
+	case "duelist":
+		return &b.Elites.Duelist
+	case "rocketeer":
+		return &b.Elites.Rocketeer
+	case "gunner":
+		return &b.Elites.Gunner
+	}
+	return nil
+}
+
+//go:embed balance.toml
+var defaultBalanceTOML []byte
+
+// bal is the balance in force. It starts as the embedded balance.toml and can be
+// replaced once at start-up with UseBalance (see LoadBalanceFile).
+var bal = DefaultBalance()
+
+// DefaultBalance parses the balance.toml built into the game. It panics if the
+// file is invalid: a broken shipped file is a build error, which a test catches.
+func DefaultBalance() *Balance {
+	b, err := ParseBalance(defaultBalanceTOML)
+	if err != nil {
+		panic("embedded balance.toml: " + err.Error())
+	}
+	return b
+}
+
+// UseBalance makes b the balance for every world created from now on.
+func UseBalance(b *Balance) { bal = b }
+
+// CurrentBalance returns the balance in force.
+func CurrentBalance() *Balance { return bal }
+
+// LoadBalanceFile reads and validates a balance file from disk.
+func LoadBalanceFile(path string) (*Balance, error) {
+	data, err := os.ReadFile(path)
+	if err != nil {
+		return nil, err
+	}
+	b, err := ParseBalance(data)
+	if err != nil {
+		return nil, fmt.Errorf("%s: %w", path, err)
+	}
+	return b, nil
+}
+
+// ParseBalance decodes and validates balance TOML. Every problem found is
+// reported together, so a designer can fix a file in one go.
+func ParseBalance(data []byte) (*Balance, error) {
+	var b Balance
+	md, err := toml.Decode(string(data), &b)
+	if err != nil {
+		return nil, err
+	}
+	var errs []string
+	for _, k := range md.Undecoded() {
+		errs = append(errs, "unknown key "+k.String())
+	}
+	checkKeys(md, reflect.ValueOf(b), nil, &errs)
+	if len(errs) == 0 {
+		errs = b.validate()
+	}
+	if len(errs) > 0 {
+		return nil, fmt.Errorf("invalid balance:\n  %s", strings.Join(errs, "\n  "))
+	}
+	return &b, nil
+}
+
+// checkKeys walks the structs and reports keys the file lacks and numbers that
+// are not finite or are negative (a field tagged neg:"ok" may be negative).
+// Optional tables (pointer fields) are only checked when present.
+func checkKeys(md toml.MetaData, v reflect.Value, path []string, errs *[]string) {
+	t := v.Type()
+	for i := range t.NumField() {
+		f := t.Field(i)
+		p := append(slices.Clone(path), f.Tag.Get("toml"))
+		fv := v.Field(i)
+		if fv.Kind() == reflect.Pointer {
+			if fv.IsNil() {
+				continue
+			}
+			fv = fv.Elem()
+		}
+		if fv.Kind() == reflect.Struct {
+			checkKeys(md, fv, p, errs)
+			continue
+		}
+		name := strings.Join(p, ".")
+		if !md.IsDefined(p...) {
+			*errs = append(*errs, "missing key "+name)
+			continue
+		}
+		switch fv.Kind() {
+		case reflect.Float64:
+			x := fv.Float()
+			switch {
+			case math.IsNaN(x) || math.IsInf(x, 0):
+				*errs = append(*errs, name+" is not a finite number")
+			case x < 0 && f.Tag.Get("neg") != "ok":
+				*errs = append(*errs, fmt.Sprintf("%s = %g must not be negative", name, x))
+			}
+		case reflect.Int:
+			if fv.Int() < 0 {
+				*errs = append(*errs, fmt.Sprintf("%s = %d must not be negative", name, fv.Int()))
+			}
+		}
+	}
+}
+
+var eliteMoves = []string{"slash", "dodge_attack", "jump", "gun", "missiles"}
+
+// validate holds the rules that need more than a range per number.
+func (b *Balance) validate() []string {
+	var errs []string
+	bad := func(format string, a ...any) { errs = append(errs, fmt.Sprintf(format, a...)) }
+	pos := func(name string, v float64) {
+		if v <= 0 {
+			bad("%s = %g must be above zero", name, v)
+		}
+	}
+	chance := func(name string, v float64) {
+		if v > 1 {
+			bad("%s = %g is a chance and cannot be above 1", name, v)
+		}
+	}
+	// Every attack is announced: nothing may land sooner than min_windup.
+	windup := func(name string, v float64) {
+		if v < b.Enemies.Common.MinWindup {
+			bad("%s = %g is below enemies.common.min_windup (%g)", name, v, b.Enemies.Common.MinWindup)
+		}
+	}
+
+	if b.SchemaVersion != balanceSchema {
+		bad("schema_version = %d, this build reads %d", b.SchemaVersion, balanceSchema)
+	}
+	h := b.Hero
+	pos("hero.max_hp", h.MaxHP)
+	pos("hero.max_energy", h.MaxEnergy)
+	pos("hero.max_ult", h.MaxUlt)
+	pos("hero.move_speed", h.MoveSpeed)
+	pos("hero.radius", h.Radius)
+	pos("hero.height", h.Height)
+	if h.StartEnergy > h.MaxEnergy {
+		bad("hero.start_energy = %g is above hero.max_energy", h.StartEnergy)
+	}
+	for name, c := range map[string]float64{
+		"powers.dimension.cost": b.Powers.Dimension.Cost, "powers.momentum.cost": b.Powers.Momentum.Cost,
+		"powers.size.cost": b.Powers.Size.Cost, "powers.gravity.cost": b.Powers.Gravity.Cost,
+	} {
+		if c > h.MaxEnergy {
+			bad("%s = %g is more than hero.max_energy, the power could never be used", name, c)
+		}
+	}
+	pos("powers.gravity.radius", b.Powers.Gravity.Radius)
+	pos("powers.gravity.flight_time", b.Powers.Gravity.FlightTime)
+	pos("powers.gravity.open_time", b.Powers.Gravity.OpenTime)
+	pos("powers.momentum.range", b.Powers.Momentum.Range)
+	pos("powers.size.max_radius", b.Powers.Size.MaxRadius)
+	pos("powers.size.grow_time", b.Powers.Size.GrowTime)
+	pos("powers.time.duration", b.Powers.Time.Duration)
+	pos("world.gravity", b.World.Gravity)
+
+	pos("enemies.melee.hp", b.Enemies.Melee.HP)
+	pos("enemies.ranged.hp", b.Enemies.Ranged.HP)
+	pos("enemies.common.accel", b.Enemies.Common.Accel)
+	pos("enemies.common.decel", b.Enemies.Common.Decel)
+	pos("enemies.common.min_windup", b.Enemies.Common.MinWindup)
+	windup("enemies.melee.windup", b.Enemies.Melee.Windup)
+	windup("enemies.ranged.windup", b.Enemies.Ranged.Windup)
+	chance("enemies.ranged.strafe_flip_chance", b.Enemies.Ranged.StrafeFlipChance)
+	pos("projectiles.bullet.speed", b.Projectiles.Bullet.Speed)
+	pos("projectiles.missile.cruise_speed", b.Projectiles.Missile.CruiseSpeed)
+	pos("projectiles.missile.turn_rate", b.Projectiles.Missile.TurnRate)
+	pos("projectiles.missile.life", b.Projectiles.Missile.Life)
+
+	r := b.Rooms
+	pos("rooms.regular_per_rooms", float64(r.RegularPerRooms))
+	chance("rooms.ranged_share", r.RangedShare)
+	chance("rooms.door_x_fraction", r.DoorXFraction)
+	if r.RegularMax < r.RegularBase {
+		bad("rooms.regular_max = %d is below rooms.regular_base = %d", r.RegularMax, r.RegularBase)
+	}
+	if len(r.EliteOrder) == 0 {
+		bad("rooms.elite_order must name at least one elite")
+	}
+	for _, n := range r.EliteOrder {
+		if b.Elite(n) == nil {
+			bad("rooms.elite_order: %q is not an elite (duelist, rocketeer, gunner)", n)
+		}
+	}
+
+	c := b.Elites.Common
+	for name, v := range map[string]float64{
+		"block_chance": c.BlockChance, "dodge_react_chance": c.DodgeReactChance,
+		"dodge_idle_chance": c.DodgeIdleChance, "block_damage_mult": c.BlockDamageMult,
+		"block_knock_mult": c.BlockKnockMult, "stun_scale": c.StunScale, "push_scale": c.PushScale,
+	} {
+		chance("elites.common."+name, v)
+	}
+	pos("elites.common.dodge_time", c.DodgeTime)
+	pos("elites.common.block_duration", c.BlockDuration)
+	for _, name := range []string{"duelist", "rocketeer", "gunner"} {
+		errs = append(errs, b.validateElite(name, windup, pos)...)
+	}
+	return errs
+}
+
+func (b *Balance) validateElite(key string, windup func(string, float64), pos func(string, float64)) []string {
+	var errs []string
+	e := b.Elite(key)
+	p := "elites." + key
+	bad := func(format string, a ...any) { errs = append(errs, fmt.Sprintf(format, a...)) }
+	pos(p+".hp", e.HP)
+	pos(p+".radius", e.Radius)
+	pos(p+".height", e.Height)
+	pos(p+".move_speed", e.MoveSpeed)
+	if e.KeepMax < e.KeepMin {
+		bad("%s.keep_max = %g is below keep_min = %g", p, e.KeepMax, e.KeepMin)
+	}
+	if len(e.Moves) == 0 {
+		bad("%s.moves must list at least one move", p)
+	}
+	has := map[string]bool{
+		"slash": e.Slash != nil, "dodge_attack": e.DodgeAttack != nil, "jump": e.Jump != nil,
+		"gun": e.Gun != nil, "missiles": e.Missiles != nil,
+	}
+	listed := map[string]bool{}
+	for _, m := range e.Moves {
+		if !slices.Contains(eliteMoves, m) {
+			bad("%s.moves: %q is not a move (%s)", p, m, strings.Join(eliteMoves, ", "))
+			continue
+		}
+		listed[m] = true
+		if !has[m] {
+			bad("%s lists the move %q but has no [%s.%s] table", p, m, p, m)
+		}
+	}
+	for m, ok := range has {
+		if ok && !listed[m] {
+			bad("%s has a [%s.%s] table but does not list %q in moves", p, p, m, m)
+		}
+	}
+	// Cooldowns keep any move from being spammed; windups keep it reactable.
+	if s := e.Slash; s != nil {
+		windup(p+".slash.windup", s.Windup)
+		pos(p+".slash.cooldown", s.Cooldown)
+	}
+	if d := e.DodgeAttack; d != nil {
+		windup(p+".dodge_attack.windup", d.Windup)
+		pos(p+".dodge_attack.cooldown", d.Cooldown)
+		pos(p+".dodge_attack.dash_speed", d.DashSpeed)
+	}
+	if j := e.Jump; j != nil {
+		windup(p+".jump.windup", j.Windup)
+		pos(p+".jump.cooldown", j.Cooldown)
+		pos(p+".jump.air_time", j.AirTime)
+	}
+	if g := e.Gun; g != nil {
+		windup(p+".gun.windup", g.Windup)
+		pos(p+".gun.cooldown", g.Cooldown)
+		if g.Burst < 1 {
+			bad("%s.gun.burst must be at least 1", p)
+		}
+	}
+	if m := e.Missiles; m != nil {
+		windup(p+".missiles.windup", m.Windup)
+		pos(p+".missiles.cooldown", m.Cooldown)
+		if m.Count < 1 {
+			bad("%s.missiles.count must be at least 1", p)
+		}
+	}
+	return errs
+}
