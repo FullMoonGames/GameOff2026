@@ -25,6 +25,7 @@ const (
 	ActSize
 	ActForce
 	ActTime
+	ActDash
 	ActModifier
 	ActCeiling
 	ActFloor
@@ -44,6 +45,7 @@ var actionNames = [actCount]string{
 	ActSize:      "Size shift",
 	ActForce:     "Gravity shift",
 	ActTime:      "Time shift",
+	ActDash:      "Dash (lunge)",
 	ActModifier:  "Shift the space ahead (hold)",
 	ActCeiling:   "Dimension: ceiling (hold)",
 	ActFloor:     "Dimension: floor (hold)",
@@ -74,6 +76,7 @@ func defaultBindings() Bindings {
 	b[ActSize] = [2]e.Key{e.Key3, keyNone}
 	b[ActForce] = [2]e.Key{e.Key4, keyNone}
 	b[ActTime] = [2]e.Key{e.Key5, e.KeyR}
+	b[ActDash] = [2]e.Key{e.KeyC, e.KeyControlLeft}
 	b[ActModifier] = [2]e.Key{e.KeyShiftLeft, e.KeyShiftRight}
 	b[ActCeiling] = [2]e.Key{e.KeyQ, keyNone}
 	b[ActFloor] = [2]e.Key{e.KeyE, keyNone}
@@ -149,6 +152,7 @@ func (b *Bindings) readInput() game.Input {
 	in.Size = b.pressed(ActSize)
 	in.Force = b.pressed(ActForce)
 	in.Time = b.pressed(ActTime)
+	in.Dash = b.pressed(ActDash)
 	in.Restart = inpututil.IsKeyJustPressed(e.KeyEnter)
 	return in
 }
@@ -158,7 +162,7 @@ func (b *Bindings) readInput() game.Input {
 var actionIDs = [actCount]string{
 	ActLeft: "left", ActRight: "right", ActUp: "up", ActDown: "down",
 	ActKick: "kick", ActThrow: "throw", ActDimension: "dimension",
-	ActMomentum: "momentum", ActSize: "size", ActForce: "force", ActTime: "time",
+	ActMomentum: "momentum", ActSize: "size", ActForce: "force", ActTime: "time", ActDash: "dash",
 	ActModifier: "modifier", ActCeiling: "ceiling", ActFloor: "floor", ActPause: "pause",
 }
 

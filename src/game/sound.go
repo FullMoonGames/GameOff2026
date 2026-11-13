@@ -24,6 +24,7 @@ const (
 	SndBlock
 	SndTell
 	SndKey
+	SndDash
 	SndDoor
 	SndUIMove
 	SndUISelect

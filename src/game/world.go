@@ -27,6 +27,8 @@ type World struct {
 	Key     *Key      // the key an elite dropped, lying in the room
 	HasKey  bool      // the hero holds this room's key
 
+	AuraMeter float64 // 0 to aura.max: fills with combos, speeds up energy and ult, falls when hit
+
 	Room, Aura, Combo int
 	comboT            float64
 
@@ -137,6 +139,10 @@ func (w *World) Update(in Input) {
 		if w.comboT <= 0 {
 			w.Combo = 0
 		}
+	}
+	// The aura meter only holds while combos are kept going.
+	if w.Combo == 0 {
+		w.AuraMeter = max(0, w.AuraMeter-bal.Aura.DecayPerSecond*Dt)
 	}
 	if w.bannerT > 0 {
 		w.bannerT -= Dt
@@ -278,17 +284,23 @@ func (w *World) attackers(k EnemyKind) int {
 // gain refills energy and the ult gauge. The ult cannot charge during the 4D shift.
 func (w *World) gain(energy, ult float64) {
 	h := w.Hero
+	boost := 1 + bal.Aura.GainBonus*w.auraFrac()
+	energy, ult = energy*boost, ult*boost
 	h.Energy = min(bal.Hero.MaxEnergy, h.Energy+energy)
 	if w.TimeStop <= 0 {
 		h.Ult = min(bal.Hero.MaxUlt, h.Ult+ult)
 	}
 }
 
+// auraFrac is how full the aura meter is, 0 to 1.
+func (w *World) auraFrac() float64 { return w.AuraMeter / bal.Aura.Max }
+
 func (w *World) addAura(base float64) int {
 	w.Combo++
 	w.comboT = bal.Scoring.ComboWindow
 	n := int(base * (1 + float64(w.Combo)*bal.Scoring.ComboStep))
 	w.Aura += n
+	w.AuraMeter = min(bal.Aura.Max, w.AuraMeter+float64(n)*bal.Aura.PerPoint)
 	return n
 }
 
@@ -335,6 +347,7 @@ func (w *World) damageHero(dmg float64, from Vec3) {
 		h.Pos = h.Pos.Add(d.Scale(bal.Hero.HurtKnockback))
 	}
 	w.Combo = 0
+	w.AuraMeter = max(0, w.AuraMeter-bal.Aura.HitLoss)
 	w.shake = 12
 	w.hitstop = max(w.hitstop, 0.05)
 	w.flashWith(0.25, colRed.R, colRed.G, colRed.B)

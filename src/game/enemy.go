@@ -372,6 +372,7 @@ func (e *Enemy) updateEjected(w *World, dt float64) {
 // faces (it faces the hero), cancelling whatever it was doing. It then slows by
 // the usual deceleration; it is only damaged if it crashes into something.
 func (e *Enemy) throwAway(w *World, from Vec3) {
+	w.gain(0, bal.Powers.Momentum.UltPerTarget)
 	dir := e.Pos.Sub(from).FlatNorm()
 	if dir == (Vec3{}) {
 		dir = w.Hero.Facing
@@ -390,6 +391,7 @@ func (e *Enemy) throwAway(w *World, from Vec3) {
 // and stops, stunned, just in front of him. It is given exactly the speed that
 // its deceleration brings to a stop there; anything in the way is crashed into.
 func (e *Enemy) pullIn(w *World, h *Hero) {
+	w.gain(0, bal.Powers.Momentum.UltPerTarget)
 	to := h.Pos.Sub(e.Pos)
 	travel := to.FlatLen() - (e.Radius + h.Radius + bal.Powers.Momentum.PullStop)
 	dir := to.FlatNorm()
@@ -413,6 +415,7 @@ func (e *Enemy) crash(w *World, speed float64, what string) {
 	w.sound(SndSlam)
 	c := bal.Enemies.Common
 	w.hitEnemy(e, min(c.CrashWallCap, c.CrashWallBase+c.CrashWallPerSpd*speed), Vec3{}, c.CrashStun)
+	w.gain(c.CrashEnergyGain, c.CrashUltGain)
 	n := w.addAura(bal.Scoring.CrashAura)
 	w.floatText(e.Pos.Add(Vec3{0, 0, e.Height + 36}), what+" +"+itoa(n), colPeach)
 }
@@ -441,6 +444,7 @@ func (e *Enemy) updateThrown(w *World) {
 		o.victims = map[*Enemy]bool{e: true}
 		n := w.addAura(bal.Scoring.ChainCrashAura)
 		w.floatText(o.Pos.Add(Vec3{0, 0, o.Height + 36}), "CRASH +"+itoa(n), colPeach)
+		w.gain(c.CrashEnergyGain, c.CrashUltGain)
 		w.hitEnemy(e, c.CrashSelfDamage, Vec3{}, 0.9) // the thrower is hurt too, and stopped short
 		e.Vel = e.Vel.Scale(0.35)
 		w.hitstop = max(w.hitstop, 0.06)
@@ -479,10 +483,12 @@ func (e *Enemy) meleeAI(w *World, dt float64) {
 			lunged := e.Pos.Add(e.atkDir.Scale(34))
 			reach := e.Radius + h.Radius + m.Reach
 			// The swing has a direction: sidestepping it makes the enemy whiff.
-			inArc := dir.X*e.atkDir.X+dir.Y*e.atkDir.Y > m.ArcDot
-			if inArc && h.Pos.Sub(lunged).FlatLen() < reach && math.Abs(h.Pos.Z-e.Pos.Z) < 90 {
+			tgt := h.dodgeTarget(e.Pos)
+			td := tgt.Sub(e.Pos).FlatNorm()
+			inArc := td.X*e.atkDir.X+td.Y*e.atkDir.Y > m.ArcDot
+			if inArc && tgt.Sub(lunged).FlatLen() < reach && math.Abs(tgt.Z-e.Pos.Z) < 90 {
 				if h.Phased {
-					w.dodged(h.Pos)
+					w.dodged(tgt)
 				} else {
 					w.damageHero(m.Damage, lunged)
 				}

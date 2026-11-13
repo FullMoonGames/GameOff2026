@@ -43,7 +43,12 @@ type Hero struct {
 	surfPos  Vec3
 
 	MomentumT float64 // thrown items are fast and piercing while > 0
-	itemIdx   int
+	ChargeT   float64 // kicks and throws hit harder for a while after leaving a surface
+
+	// The dash: a short lunge with no invulnerability, for repositioning.
+	dashT, dashCD, dashVis float64
+	dashDir, dashFrom      Vec3
+	itemIdx                int
 
 	Walk   float64
 	Moving bool
@@ -76,10 +81,16 @@ func (h *Hero) Update(w *World, in Input) {
 	h.throwVis = max(0, h.throwVis-Dt)
 	h.strikeVis = max(0, h.strikeVis-Dt)
 	h.MomentumT = max(0, h.MomentumT-Dt)
+	h.ChargeT = max(0, h.ChargeT-Dt)
+	h.dashCD = max(0, h.dashCD-Dt)
+	h.dashVis = max(0, h.dashVis-Dt)
 	if h.comboWin > 0 {
 		h.comboWin -= Dt
 	}
-	h.Energy = min(bal.Hero.MaxEnergy, h.Energy+bal.Hero.EnergyRegen*Dt)
+	h.Energy = min(bal.Hero.MaxEnergy, h.Energy+bal.Hero.EnergyRegen*(1+bal.Aura.RegenBonus*w.auraFrac())*Dt)
+	if w.TimeStop <= 0 {
+		h.Ult = min(bal.Hero.MaxUlt, h.Ult+bal.Aura.UltRegenAtFull*w.auraFrac()*Dt)
+	}
 
 	// In the 4D shift the hero is not in the room: his copies are doing the work.
 	if w.TimeStop > 0 {
@@ -96,11 +107,19 @@ func (h *Hero) Update(w *World, in Input) {
 		h.Walk += Dt * 14
 	}
 
+	if in.Dash && h.dashCD <= 0 && !h.Phased {
+		h.startDash(w, mx, my)
+	}
 	if h.Phased {
 		h.slide(w, mx, my)
 	} else {
-		h.Pos.X += mx * bal.Hero.MoveSpeed * Dt
-		h.Pos.Y += my * bal.Hero.MoveSpeed * Dt
+		if h.dashT > 0 {
+			h.dashT -= Dt
+			h.Pos = h.Pos.Add(h.dashDir.Scale(bal.Hero.Dash.Distance / bal.Hero.Dash.Duration * Dt))
+		} else {
+			h.Pos.X += mx * bal.Hero.MoveSpeed * Dt
+			h.Pos.Y += my * bal.Hero.MoveSpeed * Dt
+		}
 		// While shifting the space ahead the direction keys pick the surface, not the aim.
 		if h.Moving && !in.Modifier {
 			h.Facing = Vec3{X: mx, Y: my}.FlatNorm()
@@ -213,6 +232,8 @@ func (h *Hero) popOut(w *World) {
 // lands on it with a chained strike.
 func (h *Hero) exitPhase(w *World) {
 	h.popOut(w)
+	h.ChargeT = bal.Powers.Dimension.ChargeWindow
+	w.floatText(h.Pos.Add(Vec3{0, 0, 120}), "CHARGED", colSky)
 	e := w.nearestEnemy(h.Pos, bal.Powers.Dimension.ChainRange)
 	if e == nil {
 		return
@@ -230,7 +251,7 @@ func (h *Hero) exitPhase(w *World) {
 	h.strikeTo = h.Center()
 	h.strikeVis = 0.25
 	d := bal.Powers.Dimension
-	w.hitEnemy(e, d.ChainDamage, Vec3{dir.X * d.ChainKnockback, dir.Y * d.ChainKnockback, d.ChainLift}, d.ChainStun)
+	w.heroHit(e, d.ChainDamage, Vec3{dir.X * d.ChainKnockback, dir.Y * d.ChainKnockback, d.ChainLift}, d.ChainStun)
 	w.gain(d.ChainEnergyGain, d.ChainUltGain)
 	w.hitstop = max(w.hitstop, 0.06)
 	w.shake = max(w.shake, 9)
@@ -336,7 +357,7 @@ func (h *Hero) kick(w *World) {
 		} else if dir.X*h.Facing.X+dir.Y*h.Facing.Y < k.FrontDot {
 			continue
 		}
-		w.hitEnemy(e, dmg, Vec3{dir.X * kb, dir.Y * kb, up}, k.Stun)
+		w.heroHit(e, dmg, Vec3{dir.X * kb, dir.Y * kb, up}, k.Stun)
 		w.gain(k.EnergyGain, k.UltGain)
 		hit = true
 	}
@@ -375,6 +396,35 @@ func (h *Hero) throw(w *World) {
 	}
 	w.Projs = append(w.Projs, newHeroProjectile(item, from, dir, speed, dmg, fast))
 	w.sound(SndThrow)
+}
+
+// dodgeTarget is where an attack coming from `from` lands on the hero. For a moment
+// after he shifts into a surface he is also still where he stood, so an attack that
+// was already coming counts as dodged instead of just missing: it is aimed at
+// whichever of the two spots is closer to the attacker.
+func (h *Hero) dodgeTarget(from Vec3) Vec3 {
+	if h.Phased && h.phaseAge < bal.Powers.Dimension.DodgeWindow {
+		if h.ghost.Sub(from).FlatLen() < h.Pos.Sub(from).FlatLen() {
+			return h.ghost
+		}
+	}
+	return h.Pos
+}
+
+// startDash is a short lunge in the held direction (or the way the hero faces).
+// It is quick and carries him a fair way, but gives no invulnerability: it is for
+// getting into range of the short powers, not for avoiding hits.
+func (h *Hero) startDash(w *World, mx, my float64) {
+	dir := Vec3{X: mx, Y: my}.FlatNorm()
+	if dir == (Vec3{}) {
+		dir = h.Facing
+	}
+	d := bal.Hero.Dash
+	h.dashDir, h.dashFrom = dir, h.Pos
+	h.dashT, h.dashCD, h.dashVis = d.Duration, d.Cooldown, d.Duration+0.12
+	h.Facing = dir
+	w.burst(h.Pos.Add(Vec3{0, 0, 20}), 5, colWhite, 160, 2)
+	w.sound(SndDash)
 }
 
 // Fill tops up the energy bars and the ult gauge (a developer shortcut).
