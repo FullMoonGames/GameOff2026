@@ -28,6 +28,8 @@ type Hero struct {
 	Facing          Vec3
 
 	kickCD, throwCD, invuln float64
+	missileAt               float64 // when a missile last hit him: a salvo shoves him once, not once per missile
+	hadMissile              bool
 	kickVis, throwVis       float64
 	comboWin                float64
 	kickStep                int

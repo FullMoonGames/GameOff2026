@@ -156,6 +156,7 @@ func (w *World) Draw(dst *ebiten.Image) {
 	for _, it := range items {
 		it.fn()
 	}
+	pn.beams(w)
 
 	pn.effects(w)
 	w.drawHUD(dst, pn)
@@ -425,8 +426,13 @@ func (pn *painter) enemy(e *Enemy) {
 		return
 	}
 	body, trim := colRed, colPeach
-	if e.Kind == Ranged {
+	switch e.Kind {
+	case Ranged:
 		body, trim = colMauve, colBlue
+	case Bomber:
+		body, trim = mix(colPeach, colRed, 0.35), colYellow
+	case Beamer:
+		body, trim = mix(colRed, colBase, 0.4), colWhite
 	}
 	h := pn.player
 	pos := e.drawPos()
@@ -456,6 +462,10 @@ func (pn *painter) enemy(e *Enemy) {
 	if atk == (Vec3{}) {
 		atk = toHero
 	}
+	beamAim := Vec3{e.beam.dir.X, e.beam.dir.Y, 0}
+	if beamAim == (Vec3{}) {
+		beamAim = toHero
+	}
 	switch e.Kind {
 	case Melee:
 		switch e.state {
@@ -472,6 +482,27 @@ func (pn *painter) enemy(e *Enemy) {
 			lean = atk.X * 10
 			shW := pos.Add(Vec3{0, 0, e.Height * 0.8})
 			pn.line(shW.Add(Vec3{-atk.X * 20, -atk.Y * 20, 24}), shW.Add(Vec3{atk.X * 62, atk.Y * 62, 4}), 6, alpha(pn.drain(trim), 0.55))
+		}
+	case Bomber:
+		switch {
+		case e.state == stWindup:
+			// The throwing arm goes back and up over the head.
+			p := 1 - e.timer/max(bal.Enemies.Common.MinWindup, bal.Enemies.Bomber.Windup)
+			a = lb(Vec3{-atk.X * 10 * p, -atk.Y * 10 * p, 50 + 22*p})
+			b = lb(Vec3{atk.X * 8 * p, atk.Y * 8 * p, 4})
+			lean = -atk.X * 14 * p
+		case e.fireVis > 0:
+			k := e.fireVis / 0.15
+			a = lb(Vec3{atk.X * 52 * (1 - k), atk.Y * 52 * (1 - k), 30 * k})
+			lean = atk.X * 12
+		}
+	case Beamer:
+		gun = true
+		if e.state != stChase {
+			a = lb(beamAim.Scale(30))
+			b = lb(beamAim.Scale(18))
+		} else {
+			a = lb(Vec3{beamAim.X * 12, beamAim.Y * 12, -14})
 		}
 	case Ranged:
 		gun = true
@@ -509,6 +540,12 @@ func (pn *painter) enemy(e *Enemy) {
 	pn.figure(figureSpec{pos: pos, height: e.Height, facing: toHero, walk: e.Walk, body: body, trim: trim,
 		squash: squash, flash: e.flash, lean: lean, handA: a, handB: b, gun: gun})
 
+	switch e.Kind {
+	case Bomber:
+		pn.bomberProps(e, pos, atk)
+	case Beamer:
+		pn.beamerProps(e, pos, beamAim)
+	}
 	x, y, s := pn.cam.project(pos)
 	sf := float32(s)
 	top := y - float32(e.Height)*sf
@@ -566,6 +603,8 @@ func (pn *painter) projectile(p *Projectile) {
 		vector.StrokeCircle(pn.dst, x, y, 9*sf, 1, alpha(colWhite, 0.5), true)
 	case ProjMissile:
 		pn.missile(p, c)
+	case ProjBomb:
+		pn.bomb(p)
 	default:
 		// Enemy bullet: a stretched tracer, shorter once slowed.
 		x2, y2, _ := pn.cam.project(p.Pos.Sub(p.Vel.Norm().Scale(34)))

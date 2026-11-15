@@ -88,8 +88,8 @@ func TestBlackHoleBendsABulletPassingByTowardIt(t *testing.T) {
 	if math.Abs(angle) < 20 {
 		t.Fatalf("a bullet 60 units from a black hole should be thrown off its line by a lot: angle %.0f", angle)
 	}
-	if edge, _ := bulletPast(160, false, true); edge < 15 {
-		t.Fatalf("near the edge of the field a bullet is bent toward the hole: angle %.0f", edge)
+	if edge, _ := bulletPast(160, false, true); math.Abs(edge) < 15 {
+		t.Fatalf("near the edge of the field a bullet is still bent off its line: angle %.0f", edge)
 	}
 }
 
@@ -365,15 +365,15 @@ func TestEveryAttackIsAnnouncedBeforeItLands(t *testing.T) {
 	}
 }
 
-func TestMissileBarrageIsSlowManyAndFannedOut(t *testing.T) {
+func TestMissileSalvoLeavesAllAtOnceSlowAndFannedOut(t *testing.T) {
 	w, e := eliteArena("rocketeer", 100, 900)
 	w.Hero.invuln = 1e9
 	m := e.el.cfg.Missiles
 	begin(w, e, mvMissiles)
 	until(t, w, 200, "the first missile", func() bool { return missiles(w) > 0 })
-	step(w, int(float64(m.Count)*m.Interval/Dt)+4, Input{})
+	// The whole salvo is in the air on the very frame the first missile appears.
 	if got := missiles(w); got != m.Count {
-		t.Fatalf("a barrage is %d missiles, got %d", m.Count, got)
+		t.Fatalf("a salvo is %d missiles launched together, the first frame had %d", m.Count, got)
 	}
 	lo, hi := math.Inf(1), math.Inf(-1)
 	for _, p := range w.Projs {

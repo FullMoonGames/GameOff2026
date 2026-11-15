@@ -20,6 +20,7 @@ import (
 //	GAMEOFF_MENU=1                                start at the main menu, not in a run
 //	GAMEOFF_ROOM=3                                start the run at that room
 //	GAMEOFF_ELITE=rocketeer                       swap the room's elite (duelist, rocketeer, gunner)
+//	GAMEOFF_ENEMIES=bomber,beamer                 replace the ordinary enemies (melee, ranged, bomber, beamer)
 //	GAMEOFF_BALANCE=balance.toml                  load a balance file instead of the built-in one
 //
 // Actions: left right up down kick throw dash dim mom size force (or grav) time fill
@@ -70,6 +71,9 @@ func debugStart(a *App) {
 		a.startRun(sd)
 		if k := os.Getenv("GAMEOFF_ELITE"); k != "" {
 			a.world.SwapElite(k)
+		}
+		if k := os.Getenv("GAMEOFF_ENEMIES"); k != "" {
+			a.world.SetRegulars(strings.Split(k, ","))
 		}
 	}
 }

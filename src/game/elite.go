@@ -416,9 +416,9 @@ func (e *Enemy) eliteWindup(w *World, dt float64, dir Vec3) {
 		el.shots, el.shotT = el.cfg.Gun.Burst, 0
 		el.enter(epAct, float64(el.cfg.Gun.Burst)*el.cfg.Gun.Interval)
 	case mvMissiles:
-		m := el.cfg.Missiles
-		el.shots, el.shotT = m.Count, 0
-		el.enter(epAct, float64(m.Count)*m.Interval)
+		// The whole salvo leaves the launcher on the same frame.
+		el.shots = 1
+		el.enter(epAct, el.cfg.Missiles.SalvoTime)
 	}
 }
 
@@ -428,26 +428,25 @@ func (e *Enemy) eliteAct(w *World, dt float64) {
 	el := e.el
 	e.atkDir = el.dir
 	switch el.move {
-	case mvGun, mvMissiles:
+	case mvMissiles:
+		if el.shots > 0 {
+			el.shots = 0
+			e.fireSalvo(w)
+		}
+		if el.timer -= dt; el.timer > 0 {
+			return
+		}
+		el.enter(epRecover, el.cfg.Missiles.Recovery)
+	case mvGun:
 		if el.shots > 0 {
 			if el.shotT -= dt; el.shotT <= 0 {
-				if el.move == mvGun {
-					e.fireGun(w)
-					el.shotT = el.cfg.Gun.Interval
-				} else {
-					e.fireMissile(w)
-					el.shotT = el.cfg.Missiles.Interval
-				}
+				e.fireGun(w)
+				el.shotT = el.cfg.Gun.Interval
 				el.shots--
 			}
 			return
 		}
-		rec := el.cfg.Gun
-		if el.move == mvMissiles {
-			el.enter(epRecover, el.cfg.Missiles.Recovery)
-			return
-		}
-		el.enter(epRecover, rec.Recovery)
+		el.enter(epRecover, el.cfg.Gun.Recovery)
 	default:
 		if el.timer -= dt; el.timer > 0 {
 			return
@@ -502,17 +501,29 @@ func (e *Enemy) fireGun(w *World) {
 	w.sound(SndShoot)
 }
 
-func (e *Enemy) fireMissile(w *World) {
+func (e *Enemy) fireSalvo(w *World) {
 	el, m := e.el, e.el.cfg.Missiles
-	i, n := float64(m.Count-el.shots), float64(m.Count)
-	a := 0.0
-	if m.Count > 1 {
-		a = (i - (n-1)/2) * m.Fan / (n - 1)
+	n := float64(m.Count)
+	from := e.shoulder()
+	for i := range m.Count {
+		f := 0.0 // position in the salvo, -1 to 1
+		if m.Count > 1 {
+			f = 2*float64(i)/(n-1) - 1
+		}
+		a := f * m.Fan / 2
+		dir := Vec3{el.dir.X*math.Cos(a) - el.dir.Y*math.Sin(a), el.dir.X*math.Sin(a) + el.dir.Y*math.Cos(a), 0}
+		ms := bal.Projectiles.Missile
+		// They leave side by side but climb at different angles and start homing at
+		// slightly different moments, so the volley arrives as a layered wave.
+		climb := ms.LaunchClimb * (1 + ms.ClimbSpread*[]float64{-1, 1}[i%2]*(0.4+0.6*math.Abs(f)))
+		p := newMissile(from.Add(Vec3{-el.dir.Y, el.dir.X, 0}.Scale(f*e.Radius*0.6)), dir)
+		p.Vel = Vec3{dir.X * ms.LaunchSpeed * (1 - climb), dir.Y * ms.LaunchSpeed * (1 - climb), ms.LaunchSpeed * climb}
+		p.age = -ms.ArmStagger * float64(i%3)
+		w.Projs = append(w.Projs, p)
 	}
-	dir := Vec3{el.dir.X*math.Cos(a) - el.dir.Y*math.Sin(a), el.dir.X*math.Sin(a) + el.dir.Y*math.Cos(a), 0}
-	w.Projs = append(w.Projs, newMissile(e.shoulder(), dir))
-	e.fireVis = 0.1
-	w.burst(e.shoulder(), 4, colPeach, 140, 2)
+	e.fireVis = 0.2
+	w.burst(from, 12, colPeach, 180, 2)
+	w.shake = max(w.shake, 5)
 	w.sound(SndShoot)
 }
 
