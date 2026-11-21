@@ -304,7 +304,7 @@ type Blitz struct {
 	facing  Vec3
 	clones  []blitzClone
 	age     float64
-	nextHit float64
+	struck  bool // the punch has landed
 }
 
 type blitzClone struct {
@@ -329,7 +329,7 @@ func (w *World) castTime() {
 	if h.Phased {
 		h.popOut(w) // leave a surface without the chain strike
 	}
-	b := &Blitz{origin: h.Pos, facing: h.Facing, nextHit: bal.Powers.Time.AppearTime}
+	b := &Blitz{origin: h.Pos, facing: h.Facing}
 	for _, e := range w.Enemies {
 		if e.dead || e.inWall() {
 			continue
@@ -353,22 +353,29 @@ func (w *World) castTime() {
 	w.sound(SndTime)
 }
 
-// updateBlitz runs while time is frozen: the copies pummel their enemies.
+// updateBlitz runs while time is frozen. Every copy throws a single punch that
+// lands once, on its contact frame (D-043); the damage arrives when time resumes.
 func (w *World) updateBlitz() {
 	b := w.Blitz
 	if b == nil {
 		return
 	}
 	b.age += Dt
-	if b.age < b.nextHit {
+	if b.struck || b.age < blitzImpactAt() {
 		return
 	}
-	b.nextHit += bal.Powers.Time.StrikeInterval
+	// The blow lands (D-054): a hard impact frame, a big burst and a heavy shake.
+	b.struck = true
 	for _, c := range b.clones {
-		w.burst(c.target.Center(), 3, colSky, 260, 3)
+		w.burst(c.target.Center(), 18, colWhite, 460, 4)
+		w.burst(c.target.Center(), 12, colSky, 320, 3)
+		w.ring(c.target.Center(), 12, colWhite, 300, 4)
+		w.ring(c.target.Center(), 8, colSky, 180, 3)
 	}
-	w.shake = max(w.shake, 3)
+	w.flashWith(0.55, 255, 255, 255)
+	w.shake = max(w.shake, 15)
 	w.sound(SndHit)
+	w.sound(SndSlam)
 }
 
 // endTimeStop resumes time: the copies vanish, the hero is back where he began,

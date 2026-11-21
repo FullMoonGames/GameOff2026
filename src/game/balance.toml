@@ -18,7 +18,7 @@
 #   - schema_version changes only when keys are added, removed or renamed.
 #   - Purely visual numbers (particles, screen shake, colours) stay in code.
 
-schema_version = 1
+schema_version = 2
 
 # ---------------------------------------------------------------------------
 [world]
@@ -199,7 +199,8 @@ core_damage_per_second = 60.0
 [powers.time]              # 5: the 4D shift, paid for with a full ult gauge
 duration = 1.5
 appear_time = 0.25
-strike_interval = 0.09
+strike_time = 0.05          # the punch snaps from the end of the wind-up to contact in this long
+hold_time = 0.35            # contact is held this long before time resumes and the blast lands
 damage = 46.0
 knockback = 780.0
 lift = 300.0
@@ -225,6 +226,8 @@ crash_stun = 1.0
 crash_energy_gain = 0.25  # the hero gains this when an enemy he threw crashes
 crash_ult_gain = 5.0
 min_windup = 0.25          # no attack lands sooner than this after it starts
+walk_mult = 0.5            # a melee enemy that is close but not ready to attack walks at this fraction of its speed
+run_distance = 300.0       # beyond this distance from the hero, or when ready to attack, it runs
 max_attackers = 2          # regular enemies of one kind attacking at once
 phase_blend = 0.25         # sink-in time when pressed into a surface
 phase_hold = 0.55          # seconds spent inside it

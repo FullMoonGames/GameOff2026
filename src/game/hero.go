@@ -57,6 +57,11 @@ type Hero struct {
 
 	strikeFrom, strikeTo Vec3
 	strikeVis            float64
+
+	// Sprite animation (animation only; never read by the simulation).
+	animT float64 // seconds alive, drives the idle clip
+	act   action  // the one-shot animation playing, if any
+	actT  float64 // seconds into it
 }
 
 func newHero() *Hero {
@@ -86,6 +91,10 @@ func (h *Hero) Update(w *World, in Input) {
 	h.ChargeT = max(0, h.ChargeT-Dt)
 	h.dashCD = max(0, h.dashCD-Dt)
 	h.dashVis = max(0, h.dashVis-Dt)
+	h.animT += Dt
+	if h.act != actNone {
+		h.actT += Dt
+	}
 	if h.comboWin > 0 {
 		h.comboWin -= Dt
 	}
@@ -140,22 +149,27 @@ func (h *Hero) Update(w *World, in Input) {
 	if in.Dimension {
 		switch {
 		case in.Modifier:
+			h.play(actSwipe)
 			h.shiftSpace(w, in)
 		case h.Phased:
 			h.exitPhase(w)
 		case w.spend(bal.Powers.Dimension.Cost):
+			h.play(actSwipe)
 			h.enterPhase(w, chooseSurface(in, h.Pos))
 		}
 	}
 	if in.Momentum {
 		if w.spend(bal.Powers.Momentum.Cost) {
+			h.play(actShove)
 			w.castMomentum(Vec3{X: mx, Y: my}.FlatNorm(), in.Modifier)
 		}
 	}
 	if in.Size && w.spend(bal.Powers.Size.Cost) {
+		h.play(actCoin)
 		w.castSize(in)
 	}
 	if in.Force && w.spend(bal.Powers.Gravity.Cost) {
+		h.play(actPoint)
 		// The held direction aims the ball; with none held it flies the way the hero faces.
 		w.castGravity(Vec3{X: mx, Y: my}.FlatNorm(), in.Modifier)
 	}
@@ -175,9 +189,11 @@ func (h *Hero) Update(w *World, in Input) {
 		return
 	}
 	if in.Kick && h.kickCD <= 0 {
+		h.play(actKick)
 		h.kick(w)
 	}
 	if in.Throw && h.throwCD <= 0 {
+		h.play(actThrow)
 		h.throw(w)
 	}
 }

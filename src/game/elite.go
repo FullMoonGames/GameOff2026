@@ -78,7 +78,7 @@ type elite struct {
 // newElite builds the elite kind named key ("duelist", "rocketeer", "gunner").
 func newElite(key string, at Vec3, hpScale float64) *Enemy {
 	c := bal.Elite(key)
-	e := &Enemy{Kind: Elite, strafe: 1}
+	e := &Enemy{Kind: Elite, strafe: 1, hitAge: 99}
 	if rand.IntN(2) == 0 {
 		e.strafe = -1
 	}

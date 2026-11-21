@@ -65,10 +65,13 @@ type Enemy struct {
 
 	Walk   float64
 	strafe float64
+
+	animT  float64 // clip seconds of the walk or run cycle, advanced by the speed it moves at
+	hitAge float64 // seconds since it was last hit (plays the hit reaction)
 }
 
 func newEnemy(k EnemyKind, at Vec3, hpScale float64) *Enemy {
-	e := &Enemy{Kind: k, cd: bal.Enemies.Melee.FirstCooldown + rand.Float64()*bal.Enemies.Melee.FirstCooldownSpread, strafe: 1}
+	e := &Enemy{hitAge: 99, Kind: k, cd: bal.Enemies.Melee.FirstCooldown + rand.Float64()*bal.Enemies.Melee.FirstCooldownSpread, strafe: 1}
 	if rand.IntN(2) == 0 {
 		e.strafe = -1
 	}
@@ -122,6 +125,8 @@ func (e *Enemy) Update(w *World, dt float64) {
 	e.bound = max(0, e.bound-dt)
 	e.tell = max(0, e.tell-dt)
 	e.pulled = max(0, e.pulled-dt)
+	e.advanceGait(dt)
+	e.hitAge += dt
 	if e.inWall() {
 		e.updateInWall(w, dt)
 		return
@@ -491,7 +496,12 @@ func (e *Enemy) meleeAI(w *World, dt float64) {
 	case stChase:
 		e.cd -= dt
 		if dist > e.Radius+h.Radius+m.StopDistance {
-			e.walk(dir, m.MoveSpeed, dt)
+			// It runs when far away or ready to strike, and only walks while it waits its turn up close.
+			speed := m.MoveSpeed
+			if dist < bal.Enemies.Common.RunDistance && e.cd > 0 {
+				speed *= bal.Enemies.Common.WalkMult
+			}
+			e.walk(dir, speed, dt)
 		}
 		if dist <= m.AttackRange && e.cd <= 0 && w.attackers(Melee) < bal.Enemies.Common.MaxAttackers {
 			e.state, e.timer, e.atkDir = stWindup, max(bal.Enemies.Common.MinWindup, m.Windup), dir

@@ -112,6 +112,9 @@ func (w *World) DrawBackdrop(dst *ebiten.Image, t float64) {
 }
 
 func (w *World) Draw(dst *ebiten.Image) {
+	ensureSprites()
+	sprites.pump(80)
+	foes.pump(80)
 	pn := w.newPainter(dst)
 	dst.Fill(colBase)
 	pn.room(w)
@@ -409,9 +412,11 @@ func (pn *painter) hero(h *Hero) {
 	if h.Moving {
 		walk = h.Walk
 	}
-	a, b, foot, lean := pn.heroPose(h)
-	pn.figure(figureSpec{pos: pos, height: h.Height, facing: h.Facing, walk: walk, body: body, trim: trim,
-		squash: 1 - 0.7*w, scarf: true, t: h.Walk * 0.2, lean: lean, handA: a, handB: b, foot: foot})
+	if !pn.heroSprite(h, pos, w) {
+		a, b, foot, lean := pn.heroPose(h)
+		pn.figure(figureSpec{pos: pos, height: h.Height, facing: h.Facing, walk: walk, body: body, trim: trim,
+			squash: 1 - 0.7*w, scarf: true, t: h.Walk * 0.2, lean: lean, handA: a, handB: b, foot: foot})
+	}
 
 	if h.strikeVis > 0 {
 		k := h.strikeVis / 0.25
@@ -537,8 +542,11 @@ func (pn *painter) enemy(e *Enemy) {
 	if e.tell > 0 { // a quick pulse as the wind-up begins
 		body = mix(body, colWhite, e.tell/0.12*0.7)
 	}
-	pn.figure(figureSpec{pos: pos, height: e.Height, facing: toHero, walk: e.Walk, body: body, trim: trim,
-		squash: squash, flash: e.flash, lean: lean, handA: a, handB: b, gun: gun})
+	sprite := pn.foeSprite(e, pos, toHero)
+	if !sprite {
+		pn.figure(figureSpec{pos: pos, height: e.Height, facing: toHero, walk: e.Walk, body: body, trim: trim,
+			squash: squash, flash: e.flash, lean: lean, handA: a, handB: b, gun: gun})
+	}
 
 	switch e.Kind {
 	case Bomber:
@@ -549,7 +557,7 @@ func (pn *painter) enemy(e *Enemy) {
 	x, y, s := pn.cam.project(pos)
 	sf := float32(s)
 	top := y - float32(e.Height)*sf
-	if e.Kind == Melee {
+	if e.Kind == Melee && !sprite {
 		// Spiked shoulders so the two enemy types read apart at a glance.
 		for _, d := range []float32{-1, 1} {
 			vector.StrokeLine(pn.dst, x+d*8*sf, top+14*sf, x+d*15*sf, top+3*sf, 3*sf, pn.drain(trim), true)
@@ -799,23 +807,41 @@ func (pn *painter) blitzClone(b *Blitz, i int, c blitzClone) {
 
 	grow := min(1, b.age/bal.Powers.Time.AppearTime)
 	f := c.facing
+	pn.shadow(c.at, 16)
+	defer pn.blitzImpact(b, c)
+	if pn.blitzCloneSprite(b, c, grow) {
+		return
+	}
+	// No sprites: one punch, held on contact, like the sprite version.
 	var a, bb, foot limb
 	lean := 0.0
 	if b.age >= bal.Powers.Time.AppearTime {
-		phase := b.age/(2*bal.Powers.Time.StrikeInterval) + float64(i)*0.37
-		k := math.Sin(math.Mod(phase, 1) * math.Pi)
-		if int(phase)%2 == 0 {
-			foot = lb(Vec3{f.X * (18 + 62*k), f.Y * (18 + 62*k), -34 + 38*k})
-			a = lb(Vec3{-f.X * 14 * k, -f.Y * 14 * k, -10})
-		} else {
-			a = lb(Vec3{f.X * (10 + 50*k), f.Y * (10 + 50*k), 4})
-			bb = lb(Vec3{-f.X * 12 * k, -f.Y * 12 * k, -8})
-		}
+		k := blitzPunchProgress(b.age)
+		a = lb(Vec3{f.X * (10 + 50*k), f.Y * (10 + 50*k), 4})
+		bb = lb(Vec3{-f.X * 12 * k, -f.Y * 12 * k, -8})
 		lean = k * 8 * f.X
 	}
-	pn.shadow(c.at, 16)
 	pn.figure(figureSpec{pos: c.at, height: 80 * (0.6 + 0.4*grow), facing: f, body: colSky, trim: colWhite,
 		squash: 0.3 + 0.7*grow, scarf: true, t: b.age * 5, lean: lean, handA: a, handB: bb, foot: foot})
+}
+
+// blitzImpact draws the impact frame of the blow on the enemy it lands on:
+// streaks bursting out from the point of contact, brightest at the first instant.
+func (pn *painter) blitzImpact(b *Blitz, c blitzClone) {
+	since := b.age - blitzImpactAt()
+	if since < 0 || since > 0.25 {
+		return
+	}
+	k := 1 - since/0.25
+	at := c.target.Center()
+	fwd := c.facing
+	for i := range 14 {
+		a := float64(i)/14*2*math.Pi + 0.3
+		dir := Vec3{math.Cos(a)*0.8 + fwd.X*0.5, fwd.Y*0.5 + math.Sin(a)*0.35, math.Sin(a) * 0.9}.Norm()
+		r0, r1 := 18+60*(1-k), 60+150*(1-k)
+		pn.line(at.Add(dir.Scale(r0)), at.Add(dir.Scale(r1)), float32(5*k)+1, alpha(colWhite, k))
+	}
+	pn.line(at.Sub(fwd.Scale(30)), at.Add(fwd.Scale(210*(1-k)+40)), float32(14*k)+2, alpha(colSky, 0.7*k))
 }
 
 // flatFigureFaceOn draws a body pressed into a side wall as a flat cut-out

@@ -1,0 +1,22 @@
+# Asset ledger
+
+Every third-party asset used in the game is listed here with where it came from and
+the license it was under when downloaded. Keep a copy of the license text next to the
+raw files in `art/source/` (git-ignored, never commit the packs), because license terms
+can change after download. `CREDITS.md` is generated from this file.
+
+Rules: commercial use and modification must be allowed. No NonCommercial or NoDerivatives
+licenses, no AI-generated assets (Steam requires disclosing them), nothing without a stated license.
+
+| Asset | Used for | Source | License (as stated) | Snapshot saved | Notes |
+|---|---|---|---|---|---|
+| Universal Base Characters [Standard, free] | Hero and human enemies (mesh and rig) | https://quaternius.com/packs/universalbasecharacters.html | CC0 1.0 (License text in download, 2026-11-16) | yes: `art/source/License_Standard_universal_base_characters_standard.txt` | Edit the hero's look (recolor, emissive trim) in Blender. Free version has only the Superhero male and female bodies |
+| Universal Animation Library [Standard, free] | Hero and human enemy animations | https://quaternius.com/packs/universalanimationlibrary.html | CC0 1.0 (License text in download, 2026-11-16) | yes: `art/source/License_universal_animation_library_standard.txt` | 43 clips on the same 65-bone skeleton as the base characters. Hero clips get edited for impact; keep originals untouched. Use the non-`_RM` file (no root motion) |
+| Sci-Fi Essentials Kit [Standard, free] | Robot enemies, turrets, props | https://quaternius.com/packs/scifiessentialskit.html | CC0 1.0 (License text in download, 2026-11-16) | yes: `art/source/License_Standard_Sci-Fi_Essentials_Kit.txt` | Free version has only part of the models. Animation names not yet checked |
+| Cyberpunk Game Kit | Drones, robots, platforms, props | https://quaternius.com/packs/cyberpunkgamekit.html | CC0 1.0 (License text in download, 2026-11-16) | yes: `art/source/License_Cyberpunk_Game_Kit.txt` | Ships `.blend` files. Animation names not yet checked |
+
+## Not used, and why
+
+- monogon voxel robots: free pack is CC BY-ND (no modification) and unrigged.
+- Neon the Cyber Hacker (Grigory_Petrov): marked "AI Assisted".
+- Lyran starter pack, Fajrul Cyberpunk Samurai: no license stated.
