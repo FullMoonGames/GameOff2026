@@ -32,7 +32,7 @@ type Balance struct {
 }
 
 // balanceSchema is the schema_version this build understands.
-const balanceSchema = 1
+const balanceSchema = 2
 
 type WorldCfg struct {
 	Gravity        float64 `toml:"gravity"`
@@ -231,7 +231,8 @@ type GravityCfg struct {
 type TimeCfg struct {
 	Duration       float64 `toml:"duration"`
 	AppearTime     float64 `toml:"appear_time"`
-	StrikeInterval float64 `toml:"strike_interval"`
+	StrikeTime     float64 `toml:"strike_time"`
+	HoldTime       float64 `toml:"hold_time"`
 	Damage         float64 `toml:"damage"`
 	Knockback      float64 `toml:"knockback"`
 	Lift           float64 `toml:"lift"`
@@ -265,6 +266,8 @@ type CommonEnemyCfg struct {
 	CrashEnergyGain  float64 `toml:"crash_energy_gain"`
 	CrashUltGain     float64 `toml:"crash_ult_gain"`
 	MinWindup        float64 `toml:"min_windup"`
+	WalkMult         float64 `toml:"walk_mult"`
+	RunDistance      float64 `toml:"run_distance"`
 	MaxAttackers     int     `toml:"max_attackers"`
 	PhaseBlend       float64 `toml:"phase_blend"`
 	PhaseHold        float64 `toml:"phase_hold"`
@@ -657,6 +660,14 @@ func (b *Balance) validate() []string {
 	pos("powers.size.max_radius", b.Powers.Size.MaxRadius)
 	pos("powers.size.grow_time", b.Powers.Size.GrowTime)
 	pos("powers.time.duration", b.Powers.Time.Duration)
+	pos("powers.time.strike_time", b.Powers.Time.StrikeTime)
+	if t := b.Powers.Time; t.AppearTime+t.StrikeTime+t.HoldTime+0.3 > t.Duration {
+		bad("powers.time: appear_time + strike_time + hold_time leave less than 0.3 s for the wind-up of the punch")
+	}
+	pos("enemies.common.run_distance", b.Enemies.Common.RunDistance)
+	if m := b.Enemies.Common.WalkMult; m <= 0 || m > 1 {
+		bad("enemies.common.walk_mult = %g, want more than 0 and at most 1", m)
+	}
 	pos("world.gravity", b.World.Gravity)
 
 	pos("enemies.melee.hp", b.Enemies.Melee.HP)

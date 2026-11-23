@@ -334,6 +334,7 @@ func (w *World) hitEnemy(e *Enemy, dmg float64, knock Vec3, stun float64) {
 	}
 	e.HP -= dmg
 	e.flash = 0.1
+	e.hitAge = 0
 	e.stun = max(e.stun, stun)
 	e.Vel = e.Vel.Add(knock)
 	w.burst(e.Center(), 6, colWhite, 220, 3)
@@ -358,6 +359,7 @@ func (w *World) damageHero(dmg float64, from Vec3) {
 		return
 	}
 	h.HP -= dmg
+	h.play(actHurt)
 	h.invuln = bal.Hero.HurtInvulnerability
 	if d := h.Pos.Sub(from).FlatNorm(); d != (Vec3{}) {
 		h.Pos = h.Pos.Add(d.Scale(bal.Hero.HurtKnockback))

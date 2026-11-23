@@ -91,7 +91,7 @@ func TestBalanceRejectsBadFiles(t *testing.T) {
 			return strings.Replace(s, "max_hp = 100.0", "max_hp = 0.0", 1)
 		}},
 		{"a wrong schema", "schema_version", func(s string) string {
-			return strings.Replace(s, "schema_version = 1", "schema_version = 7", 1)
+			return strings.Replace(s, "schema_version = 2", "schema_version = 7", 1)
 		}},
 		{"a chance above one", "chance", func(s string) string {
 			return strings.Replace(s, "block_chance = 0.7", "block_chance = 1.7", 1)

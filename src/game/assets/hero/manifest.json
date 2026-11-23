@@ -1,0 +1,80 @@
+{
+ "frame": 137,
+ "anchor": [
+  65,
+  111.9
+ ],
+ "pixels_per_metre": 61.53846153846153,
+ "hero_height_m": 1.82,
+ "elevation_deg": 28,
+ "view_metres": 2.6,
+ "dirs": [
+  "S",
+  "SE",
+  "E",
+  "NE",
+  "N"
+ ],
+ "clips": {
+  "Hit_Chest": {
+   "frames": 9,
+   "fps": 24,
+   "loop": false,
+   "contact": 0
+  },
+  "Idle_Loop": {
+   "frames": 31,
+   "fps": 12,
+   "loop": true,
+   "contact": 0
+  },
+  "Interact": {
+   "frames": 25,
+   "fps": 12,
+   "loop": false,
+   "contact": 8
+  },
+  "PickUp_Table": {
+   "frames": 21,
+   "fps": 24,
+   "loop": false,
+   "contact": 5
+  },
+  "Pistol_Shoot": {
+   "frames": 16,
+   "fps": 24,
+   "loop": false,
+   "contact": 0
+  },
+  "Punch_Cross": {
+   "frames": 25,
+   "fps": 24,
+   "loop": false,
+   "contact": 6
+  },
+  "Punch_Jab": {
+   "frames": 21,
+   "fps": 24,
+   "loop": false,
+   "contact": 5
+  },
+  "Push_Loop": {
+   "frames": 33,
+   "fps": 12,
+   "loop": true,
+   "contact": 11
+  },
+  "Spell_Simple_Enter": {
+   "frames": 13,
+   "fps": 24,
+   "loop": false,
+   "contact": 11
+  },
+  "Walk_Loop": {
+   "frames": 33,
+   "fps": 24,
+   "loop": true,
+   "contact": 0
+  }
+ }
+}
