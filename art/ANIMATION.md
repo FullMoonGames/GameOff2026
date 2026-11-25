@@ -485,9 +485,9 @@ Suggested order for the edited clips: `HERO_TimePunch`, then `HERO_Shove`, then 
 
 ## 11. Game integration
 
-Status: **The hero (white) and the enemies (red) are sprites in the game (Tier A, stock clips, D-050 to D-056).**
+Status: **The hero (white), the enemies (red) and the bomber and beamer drones are sprites in the game (Tier A, stock clips, D-050 to D-057).**
 Everything else is still drawn with `painter.figure` in `src/game/render.go`. Packing: `go run ./cmd/packhero` (hero) and
-`go run ./cmd/packhero -foe` (enemies), from `art/render_hero` and `art/render_foe`.
+`go run ./cmd/packhero -foe` (enemies) and `go run ./cmd/packhero -drone` (drones, `art/scripts/render_drone.py`), from `art/render_hero`, `art/render_foe` and `art/render_drone`.
 
 1. **Catalogue viewer.** *Built* (D-027): `src/cmd/animcat`, an overview grid playing every clip and a detail
    view with direction, speed, pause and frame stepping at the game's real scale (section 6.2).
@@ -594,6 +594,7 @@ The engine is still undecided (O-001).
 
 | Date | Change |
 |---|---|
+| 2026-11-23 | The bomber and beamer are flying drones from the Cyberpunk Game Kit (D-057): `render_drone.py`, `packhero -drone`, `src/game/drones.go`. Room art (D-058) is vector drawing, no animation. |
 | 2026-11-20 | Design rule "the rule of cool" (D-039): no exaggerated motion, no effort. Dodge is an arms-down Ali-style glide (D-040); impact from timing and the world (D-041); Skill 2 is a standing shove, no jump (D-042); movement clip reopened (O-011). Section 10.0 added; 10.1, 10.2 and 12 updated. |
 | 2026-11-20 | Reviewed the closest stock clips on rendered frames (D-038): Jump_Loop arms for the shove, Spell_Simple_Shoot for the point shot, Punch_Cross for the ultimate. Contact-sheet tool added. |
 | 2026-11-20 | Hero white, enemies red sprites (D-053); ultimate slow wind-up, snap and hard impact (D-054); villains walk or run (D-055); distinct skill placeholder clips (D-056). |
