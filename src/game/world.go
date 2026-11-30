@@ -161,9 +161,18 @@ func (w *World) startRoom(n int) {
 
 	// A few ordinary enemies and one elite that holds the key.
 	r := bal.Rooms
-	total := min(r.RegularMax, r.RegularBase+(n-1)/r.RegularPerRooms)
-	ranged := int(float64(total) * r.RangedShare)
-	melee := total - ranged
+	bombers, beamers := 0, 0
+	if n >= r.BomberFromRoom {
+		bombers = 1
+	}
+	if n >= r.BeamerFromRoom {
+		beamers = 1
+	}
+	// The bomber and the beamer come out of the same budget as everyone else.
+	total := min(r.RegularMax, r.RegularBase+(n-1)/r.RegularPerRooms+bombers+beamers)
+	ordinary := total - bombers - beamers
+	ranged := int(float64(ordinary) * r.RangedShare)
+	melee := ordinary - ranged
 	hpScale := 1 + r.HPScalePerRoom*float64(n-1)
 	spawn := func(mk func(at Vec3) *Enemy) {
 		for range 20 {
@@ -181,6 +190,13 @@ func (w *World) startRoom(n int) {
 	}
 	for range ranged {
 		spawn(func(at Vec3) *Enemy { return newEnemy(Ranged, at, hpScale) })
+	}
+	// From a few rooms in, one enemy that throws bombs and one that fires a laser.
+	for range bombers {
+		spawn(func(at Vec3) *Enemy { return newEnemy(Bomber, at, hpScale) })
+	}
+	for range beamers {
+		spawn(func(at Vec3) *Enemy { return newEnemy(Beamer, at, hpScale) })
 	}
 
 	h := w.Hero
@@ -318,6 +334,7 @@ func (w *World) hitEnemy(e *Enemy, dmg float64, knock Vec3, stun float64) {
 	}
 	e.HP -= dmg
 	e.flash = 0.1
+	e.hitAge = 0
 	e.stun = max(e.stun, stun)
 	e.Vel = e.Vel.Add(knock)
 	w.burst(e.Center(), 6, colWhite, 220, 3)
@@ -342,6 +359,7 @@ func (w *World) damageHero(dmg float64, from Vec3) {
 		return
 	}
 	h.HP -= dmg
+	h.play(actHurt)
 	h.invuln = bal.Hero.HurtInvulnerability
 	if d := h.Pos.Sub(from).FlatNorm(); d != (Vec3{}) {
 		h.Pos = h.Pos.Add(d.Scale(bal.Hero.HurtKnockback))

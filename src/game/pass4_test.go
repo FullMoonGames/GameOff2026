@@ -85,6 +85,7 @@ func TestMomentumThrowsEnemiesAwayFromHero(t *testing.T) {
 func TestThrownEnemyDecelerates(t *testing.T) {
 	w, e := arena(Melee)
 	e.cd = 99
+	w.Hero.Pos.X = 200 // a long way from the far wall, so it does not crash in the 20 frames
 	e.Pos.X = w.Hero.Pos.X + 100
 	step(w, 1, Input{Momentum: true})
 	prev := e.Vel.X

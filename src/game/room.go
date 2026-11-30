@@ -134,3 +134,30 @@ func (w *World) Teleport(x, y float64) {
 	h.Pos = Vec3{x, y, 0}
 	h.ghost = h.Pos
 }
+
+// SetRegulars replaces the room's ordinary enemies with these kinds ("melee",
+// "ranged", "bomber", "beamer"), spread across the back of the room (a developer
+// hook for trying each enemy without playing up to its room). It reports whether
+// every name was understood.
+func (w *World) SetRegulars(kinds []string) bool {
+	keep := w.Enemies[:0]
+	for _, e := range w.Enemies {
+		if e.el != nil {
+			keep = append(keep, e)
+		}
+	}
+	w.Enemies = keep
+	ok := true
+	k := map[string]EnemyKind{"melee": Melee, "ranged": Ranged, "bomber": Bomber, "beamer": Beamer}
+	hp := 1 + bal.Rooms.HPScalePerRoom*float64(w.Room-1)
+	for i, name := range kinds {
+		kind, found := k[name]
+		if !found {
+			ok = false
+			continue
+		}
+		at := Vec3{RoomW * (float64(i) + 1) / float64(len(kinds)+1), 120 + 60*float64(i%2), 0}
+		w.Enemies = append(w.Enemies, newEnemy(kind, at, hp))
+	}
+	return ok
+}

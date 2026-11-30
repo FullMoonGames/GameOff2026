@@ -122,6 +122,20 @@ func (w *World) castMomentum(dir Vec3, pull bool) {
 		if p.inWall() || p.Life <= 0 {
 			continue
 		}
+		if p.Kind == ProjBomb {
+			// Momentum throws a bomb away; a gravity field multiplies the throw.
+			inField := g.open() && p.Pos.Sub(g.Pos).Len() <= bal.Powers.Gravity.Radius
+			if inField || (!pull && p.Pos.Sub(h.Pos).FlatLen() <= bal.Powers.Momentum.Range) {
+				p.pushBomb(h.Pos)
+				if inField {
+					p.Vel = p.Vel.Scale(bal.Powers.Gravity.Boost)
+				}
+				w.gain(bal.Powers.Momentum.EnergyPerTarget/2, bal.Powers.Momentum.UltPerBullet)
+				w.burst(p.Pos, 8, colTeal, 220, 2)
+				w.floatText(p.Pos.Add(Vec3{0, 0, 30}), "PUSHED", colTeal)
+			}
+			continue
+		}
 		if g.open() && p.Pos.Sub(g.Pos).Len() <= bal.Powers.Gravity.Radius {
 			p.Vel = p.Vel.Scale(bal.Powers.Gravity.Boost)
 			if sp := p.Vel.Len(); sp > bal.Powers.Gravity.BoostMax {
@@ -226,7 +240,7 @@ func (s *Shield) Update(w *World) {
 		case e.thrown && crash >= bal.Enemies.Common.CrashMin:
 			// A thrown enemy smashing into the coin: the coin is what hurts it.
 			e.thrown = false
-			w.hitEnemy(e, min(sz.SmashCap, sz.SmashBase+sz.SmashPerSpeed*crash), Vec3{}, 1.0)
+			w.hitEnemy(e, e.crashScale()*min(sz.SmashCap, sz.SmashBase+sz.SmashPerSpeed*crash), Vec3{}, 1.0)
 			n := w.addAura(bal.Scoring.SmashAura)
 			w.floatText(e.Pos.Add(Vec3{0, 0, e.Height + 36}), "SMASH +"+itoa(n), colYellow)
 			e.Vel = e.Vel.Scale(-0.25)
@@ -255,7 +269,7 @@ func (s *Shield) Update(w *World) {
 		}
 	}
 	for _, p := range w.Projs {
-		if p.FromHero || p.inWall() || p.Life <= 0 {
+		if p.FromHero || p.inWall() || p.Life <= 0 || (p.Kind == ProjBomb && p.Reflected) {
 			continue
 		}
 		if _, ok := s.overlaps(p.Pos.X, p.Pos.Y, p.Pos.Z, p.Pos.Z, p.Radius*0.5); ok {
@@ -290,7 +304,7 @@ type Blitz struct {
 	facing  Vec3
 	clones  []blitzClone
 	age     float64
-	nextHit float64
+	struck  bool // the punch has landed
 }
 
 type blitzClone struct {
@@ -315,7 +329,7 @@ func (w *World) castTime() {
 	if h.Phased {
 		h.popOut(w) // leave a surface without the chain strike
 	}
-	b := &Blitz{origin: h.Pos, facing: h.Facing, nextHit: bal.Powers.Time.AppearTime}
+	b := &Blitz{origin: h.Pos, facing: h.Facing}
 	for _, e := range w.Enemies {
 		if e.dead || e.inWall() {
 			continue
@@ -339,22 +353,29 @@ func (w *World) castTime() {
 	w.sound(SndTime)
 }
 
-// updateBlitz runs while time is frozen: the copies pummel their enemies.
+// updateBlitz runs while time is frozen. Every copy throws a single punch that
+// lands once, on its contact frame (D-043); the damage arrives when time resumes.
 func (w *World) updateBlitz() {
 	b := w.Blitz
 	if b == nil {
 		return
 	}
 	b.age += Dt
-	if b.age < b.nextHit {
+	if b.struck || b.age < blitzImpactAt() {
 		return
 	}
-	b.nextHit += bal.Powers.Time.StrikeInterval
+	// The blow lands (D-054): a hard impact frame, a big burst and a heavy shake.
+	b.struck = true
 	for _, c := range b.clones {
-		w.burst(c.target.Center(), 3, colSky, 260, 3)
+		w.burst(c.target.Center(), 18, colWhite, 460, 4)
+		w.burst(c.target.Center(), 12, colSky, 320, 3)
+		w.ring(c.target.Center(), 12, colWhite, 300, 4)
+		w.ring(c.target.Center(), 8, colSky, 180, 3)
 	}
-	w.shake = max(w.shake, 3)
+	w.flashWith(0.55, 255, 255, 255)
+	w.shake = max(w.shake, 15)
 	w.sound(SndHit)
+	w.sound(SndSlam)
 }
 
 // endTimeStop resumes time: the copies vanish, the hero is back where he began,

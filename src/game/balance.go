@@ -32,7 +32,7 @@ type Balance struct {
 }
 
 // balanceSchema is the schema_version this build understands.
-const balanceSchema = 1
+const balanceSchema = 2
 
 type WorldCfg struct {
 	Gravity        float64 `toml:"gravity"`
@@ -53,6 +53,8 @@ type ScoringCfg struct {
 	SmashAura      float64 `toml:"smash_aura"`
 	BlockAura      float64 `toml:"block_aura"`
 	BlastAura      float64 `toml:"blast_aura"`
+	BombAura       float64 `toml:"bomb_aura"`
+	LaserAura      float64 `toml:"laser_aura"`
 }
 
 type AuraCfg struct {
@@ -160,18 +162,20 @@ type DimensionCfg struct {
 }
 
 type MomentumCfg struct {
-	Cost           float64 `toml:"cost"`
-	Range          float64 `toml:"range"`
-	ThrowSpeed     float64 `toml:"throw_speed"`
-	ThrowStun      float64 `toml:"throw_stun"`
-	ThrowLift      float64 `toml:"throw_lift"`
-	UltPerTarget   float64 `toml:"ult_gain_per_target"`
-	UltPerBullet   float64 `toml:"ult_gain_per_bullet"`
-	PullStop       float64 `toml:"pull_stop"`
-	PullMinSpeed   float64 `toml:"pull_min_speed"`
-	ItemWindow     float64 `toml:"item_window"`
-	ItemSpeedMult  float64 `toml:"item_speed_mult"`
-	ItemDamageMult float64 `toml:"item_damage_mult"`
+	Cost            float64 `toml:"cost"`
+	Range           float64 `toml:"range"`
+	ThrowSpeed      float64 `toml:"throw_speed"`
+	ThrowStun       float64 `toml:"throw_stun"`
+	ThrowLift       float64 `toml:"throw_lift"`
+	UltPerTarget    float64 `toml:"ult_gain_per_target"`
+	EnergyPerTarget float64 `toml:"energy_per_target"`
+	CrashMult       float64 `toml:"crash_mult"`
+	UltPerBullet    float64 `toml:"ult_gain_per_bullet"`
+	PullStop        float64 `toml:"pull_stop"`
+	PullMinSpeed    float64 `toml:"pull_min_speed"`
+	ItemWindow      float64 `toml:"item_window"`
+	ItemSpeedMult   float64 `toml:"item_speed_mult"`
+	ItemDamageMult  float64 `toml:"item_damage_mult"`
 }
 
 type SizeCfg struct {
@@ -219,6 +223,7 @@ type GravityCfg struct {
 	Boost              float64 `toml:"boost"`
 	BoostMin           float64 `toml:"boost_min"`
 	BoostMax           float64 `toml:"boost_max"`
+	BoostCrashMult     float64 `toml:"boost_crash_mult"`
 	CoreDamageRadius   float64 `toml:"core_damage_radius"`
 	CoreDamagePerSec   float64 `toml:"core_damage_per_second"`
 }
@@ -226,7 +231,8 @@ type GravityCfg struct {
 type TimeCfg struct {
 	Duration       float64 `toml:"duration"`
 	AppearTime     float64 `toml:"appear_time"`
-	StrikeInterval float64 `toml:"strike_interval"`
+	StrikeTime     float64 `toml:"strike_time"`
+	HoldTime       float64 `toml:"hold_time"`
 	Damage         float64 `toml:"damage"`
 	Knockback      float64 `toml:"knockback"`
 	Lift           float64 `toml:"lift"`
@@ -237,6 +243,8 @@ type EnemiesCfg struct {
 	Common CommonEnemyCfg `toml:"common"`
 	Melee  MeleeCfg       `toml:"melee"`
 	Ranged RangedCfg      `toml:"ranged"`
+	Bomber BomberCfg      `toml:"bomber"`
+	Beamer BeamerCfg      `toml:"beamer"`
 }
 
 type CommonEnemyCfg struct {
@@ -258,6 +266,8 @@ type CommonEnemyCfg struct {
 	CrashEnergyGain  float64 `toml:"crash_energy_gain"`
 	CrashUltGain     float64 `toml:"crash_ult_gain"`
 	MinWindup        float64 `toml:"min_windup"`
+	WalkMult         float64 `toml:"walk_mult"`
+	RunDistance      float64 `toml:"run_distance"`
 	MaxAttackers     int     `toml:"max_attackers"`
 	PhaseBlend       float64 `toml:"phase_blend"`
 	PhaseHold        float64 `toml:"phase_hold"`
@@ -313,6 +323,8 @@ type RangedCfg struct {
 type ProjectilesCfg struct {
 	Bullet  BulletCfg  `toml:"bullet"`
 	Missile MissileCfg `toml:"missile"`
+	Bomb    BombCfg    `toml:"bomb"`
+	Laser   LaserCfg   `toml:"laser"`
 	Reflect ReflectCfg `toml:"reflect"`
 }
 
@@ -332,6 +344,9 @@ type MissileCfg struct {
 	Radius      float64 `toml:"radius"`
 	Damage      float64 `toml:"damage"`
 	LaunchClimb float64 `toml:"launch_climb"`
+	ClimbSpread float64 `toml:"climb_spread"`
+	ArmStagger  float64 `toml:"arm_stagger"`
+	HurtInvuln  float64 `toml:"hurt_invulnerability"`
 }
 
 type ReflectCfg struct {
@@ -346,6 +361,8 @@ type RoomsCfg struct {
 	RegularPerRooms        int      `toml:"regular_per_rooms"`
 	RegularMax             int      `toml:"regular_max"`
 	RangedShare            float64  `toml:"ranged_share"`
+	BomberFromRoom         int      `toml:"bomber_from_room"`
+	BeamerFromRoom         int      `toml:"beamer_from_room"`
 	SpawnMargin            float64  `toml:"spawn_margin"`
 	SpawnMinHeroDistance   float64  `toml:"spawn_min_hero_distance"`
 	EliteOrder             []string `toml:"elite_order"`
@@ -464,14 +481,14 @@ type GunCfg struct {
 }
 
 type MissilesCfg struct {
-	MinRange float64 `toml:"min_range"`
-	MaxRange float64 `toml:"max_range"`
-	Windup   float64 `toml:"windup"`
-	Count    int     `toml:"count"`
-	Interval float64 `toml:"interval"`
-	Fan      float64 `toml:"fan"`
-	Recovery float64 `toml:"recovery"`
-	Cooldown float64 `toml:"cooldown"`
+	MinRange  float64 `toml:"min_range"`
+	MaxRange  float64 `toml:"max_range"`
+	Windup    float64 `toml:"windup"`
+	Count     int     `toml:"count"`
+	SalvoTime float64 `toml:"salvo_time"`
+	Fan       float64 `toml:"fan"`
+	Recovery  float64 `toml:"recovery"`
+	Cooldown  float64 `toml:"cooldown"`
 }
 
 // Elite returns the elite kind with that key ("duelist", "rocketeer", "gunner").
@@ -643,6 +660,14 @@ func (b *Balance) validate() []string {
 	pos("powers.size.max_radius", b.Powers.Size.MaxRadius)
 	pos("powers.size.grow_time", b.Powers.Size.GrowTime)
 	pos("powers.time.duration", b.Powers.Time.Duration)
+	pos("powers.time.strike_time", b.Powers.Time.StrikeTime)
+	if t := b.Powers.Time; t.AppearTime+t.StrikeTime+t.HoldTime+0.3 > t.Duration {
+		bad("powers.time: appear_time + strike_time + hold_time leave less than 0.3 s for the wind-up of the punch")
+	}
+	pos("enemies.common.run_distance", b.Enemies.Common.RunDistance)
+	if m := b.Enemies.Common.WalkMult; m <= 0 || m > 1 {
+		bad("enemies.common.walk_mult = %g, want more than 0 and at most 1", m)
+	}
 	pos("world.gravity", b.World.Gravity)
 
 	pos("enemies.melee.hp", b.Enemies.Melee.HP)
@@ -652,6 +677,28 @@ func (b *Balance) validate() []string {
 	pos("enemies.common.min_windup", b.Enemies.Common.MinWindup)
 	windup("enemies.melee.windup", b.Enemies.Melee.Windup)
 	windup("enemies.ranged.windup", b.Enemies.Ranged.Windup)
+	windup("enemies.bomber.windup", b.Enemies.Bomber.Windup)
+	windup("enemies.beamer.blink_time", b.Enemies.Beamer.BlinkTime)
+	pos("enemies.bomber.hp", b.Enemies.Bomber.HP)
+	pos("enemies.beamer.hp", b.Enemies.Beamer.HP)
+	pos("enemies.beamer.beam_time", b.Enemies.Beamer.BeamTime)
+	pos("projectiles.bomb.fuse", b.Projectiles.Bomb.Fuse)
+	pos("projectiles.bomb.flight_time", b.Projectiles.Bomb.FlightTime)
+	pos("projectiles.bomb.gravity", b.Projectiles.Bomb.Gravity)
+	pos("projectiles.bomb.blast_radius", b.Projectiles.Bomb.BlastRadius)
+	pos("projectiles.laser.width", b.Projectiles.Laser.Width)
+	pos("projectiles.laser.range", b.Projectiles.Laser.Range)
+	chance("enemies.bomber.strafe_flip_chance", b.Enemies.Bomber.StrafeFlipChance)
+	chance("enemies.beamer.strafe_flip_chance", b.Enemies.Beamer.StrafeFlipChance)
+	if b.Projectiles.Bomb.Fuse <= b.Projectiles.Bomb.FlightTime {
+		bad("projectiles.bomb.fuse = %g must be longer than flight_time = %g, or a bomb would blow up in the air", b.Projectiles.Bomb.Fuse, b.Projectiles.Bomb.FlightTime)
+	}
+	if b.Enemies.Beamer.LockTime >= b.Enemies.Beamer.BlinkTime {
+		bad("enemies.beamer.lock_time = %g must be shorter than blink_time = %g", b.Enemies.Beamer.LockTime, b.Enemies.Beamer.BlinkTime)
+	}
+	if b.Rooms.BomberFromRoom < 1 || b.Rooms.BeamerFromRoom < 1 {
+		bad("rooms.bomber_from_room and beamer_from_room must be at least 1")
+	}
 	chance("enemies.ranged.strafe_flip_chance", b.Enemies.Ranged.StrafeFlipChance)
 	pos("projectiles.bullet.speed", b.Projectiles.Bullet.Speed)
 	pos("projectiles.missile.cruise_speed", b.Projectiles.Missile.CruiseSpeed)
@@ -755,4 +802,74 @@ func (b *Balance) validateElite(key string, windup func(string, float64), pos fu
 		}
 	}
 	return errs
+}
+
+// BomberCfg is the enemy that lobs bombs.
+type BomberCfg struct {
+	HP                  float64 `toml:"hp"`
+	Radius              float64 `toml:"radius"`
+	Height              float64 `toml:"height"`
+	MoveSpeed           float64 `toml:"move_speed"`
+	StrafeSpeed         float64 `toml:"strafe_speed"`
+	RetreatDistance     float64 `toml:"retreat_distance"`
+	ApproachDistance    float64 `toml:"approach_distance"`
+	MinRange            float64 `toml:"min_range"`
+	AttackRange         float64 `toml:"attack_range"`
+	Windup              float64 `toml:"windup"`
+	AimLock             float64 `toml:"aim_lock"`
+	Cooldown            float64 `toml:"cooldown"`
+	CooldownSpread      float64 `toml:"cooldown_spread"`
+	FirstCooldown       float64 `toml:"first_cooldown"`
+	FirstCooldownSpread float64 `toml:"first_cooldown_spread"`
+	StrafeFlipChance    float64 `toml:"strafe_flip_chance"`
+	MaxLive             int     `toml:"max_live"`
+}
+
+// BeamerCfg is the enemy that fires a laser beam.
+type BeamerCfg struct {
+	HP                  float64 `toml:"hp"`
+	Radius              float64 `toml:"radius"`
+	Height              float64 `toml:"height"`
+	MoveSpeed           float64 `toml:"move_speed"`
+	StrafeSpeed         float64 `toml:"strafe_speed"`
+	RetreatDistance     float64 `toml:"retreat_distance"`
+	ApproachDistance    float64 `toml:"approach_distance"`
+	AttackRange         float64 `toml:"attack_range"`
+	BlinkTime           float64 `toml:"blink_time"`
+	LockTime            float64 `toml:"lock_time"`
+	BeamTime            float64 `toml:"beam_time"`
+	Cooldown            float64 `toml:"cooldown"`
+	CooldownSpread      float64 `toml:"cooldown_spread"`
+	FirstCooldown       float64 `toml:"first_cooldown"`
+	FirstCooldownSpread float64 `toml:"first_cooldown_spread"`
+	StrafeFlipChance    float64 `toml:"strafe_flip_chance"`
+}
+
+type BombCfg struct {
+	FlightTime  float64 `toml:"flight_time"`
+	Gravity     float64 `toml:"gravity"`
+	Fuse        float64 `toml:"fuse"`
+	Radius      float64 `toml:"radius"`
+	BlastRadius float64 `toml:"blast_radius"`
+	Damage      float64 `toml:"damage"`
+	EnemyDamage float64 `toml:"enemy_damage"`
+	BlastKnock  float64 `toml:"blast_knock"`
+	BlastLift   float64 `toml:"blast_lift"`
+	BlastStun   float64 `toml:"blast_stun"`
+	EnergyGain  float64 `toml:"energy_gain"`
+	UltGain     float64 `toml:"ult_gain"`
+	Bounce      float64 `toml:"bounce"`
+	Friction    float64 `toml:"friction"`
+	PushSpeed   float64 `toml:"push_speed"`
+	PushLift    float64 `toml:"push_lift"`
+	PushMinFuse float64 `toml:"push_min_fuse"`
+}
+
+type LaserCfg struct {
+	Range        float64 `toml:"range"`
+	Width        float64 `toml:"width"`
+	Damage       float64 `toml:"damage"`
+	Bend         float64 `toml:"bend"`
+	AbsorbRadius float64 `toml:"absorb_radius"`
+	CoinDrain    float64 `toml:"coin_drain"`
 }

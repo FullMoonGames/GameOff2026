@@ -1,6 +1,6 @@
 # Improvements: results
 
-Outcome of the thirty-one items in [Improvements.md](Improvements.md).
+Outcome of the thirty-five items in [Improvements.md](Improvements.md).
 
 - Items 1 to 6: branch `feature/improvements-pass-1` (PR #4).
 - Items 7 and 8 (a follow-up that also revised items 1, 3 and 6): branch `feature/space-shift-momentum`.
@@ -9,6 +9,7 @@ Outcome of the thirty-one items in [Improvements.md](Improvements.md).
 - Items 18 and 19 (a fifth pass: the old Force shift is replaced by the gravity shift, and Momentum is retuned and gets a Shift pull): branch `feature/improvements-pass-5`.
 - Items 20 to 25 (a sixth pass: gravity bends projectiles, locked rooms with a key-holding elite, elite kinds and moves, one balance file, a stronger gravity shift): branch `feature/improvements-pass-6`.
 - Items 26 to 31 (a seventh pass: less elite health, power synergies, dodge recognition, Momentum feeding the ult, the aura meter, the dash): branch `feature/improvements-pass-7`. Item 29 was written as "omentum" and is read as Momentum.
+- Items 32 to 35 (an eighth pass: a stronger Momentum, a stronger gravity shift, missiles that launch together, bombs and laser beams): branch `feature/improvements-pass-8`.
 
 | # | Request | Status |
 |---|---|---|
@@ -43,6 +44,10 @@ Outcome of the thirty-one items in [Improvements.md](Improvements.md).
 | 29 | Momentum shift should fill the ult | Done (see section 29) |
 | 30 | An aura meter that speeds up energy and ult, and falls when hit or without combos | Done (see section 30) |
 | 31 | A small lunge for mobility, no invulnerability | Done: the dash (see section 31) |
+| 32 | Momentum shift is too weak for its small range | Done: x1.6 crashes, energy refunded per target, more ult (see section 32) |
+| 33 | Stronger skill 4 | Done: bigger, harder pull, stronger core (see section 33) |
+| 34 | Missiles together, not one after another | Done: one salvo on one frame (see section 34) |
+| 35 | Bombs and laser beams | Done: a Bomber and a Beamer, with the interactions asked for (see section 35) |
 
 ## 1. Any surface
 
@@ -362,6 +367,52 @@ Each enemy thrown, pulled in or boosted gives **6 ult** (`ult_gain_per_target`),
 - A kick right after a dash lands on something that was out of reach before (tested).
 - Numbers in `[hero.dash]`. The HUD hint line shows the key; the script action is `dash`.
 
+## 32. Momentum pays more
+
+The request says Momentum is not worth its small reach. Reach stays at 210 (item 19 asked for it to be short), so the reward goes up:
+
+- **Crashes hurt x1.6 more** when it was Momentum that threw (or pulled) the enemy, `crash_mult` in `[powers.momentum]`. The base crash numbers are unchanged, so a wall crash goes from about 58 to about 96, and it still takes a crash to do damage (item 17). The enemy carries the bonus only until it has crashed.
+- **Each enemy thrown, pulled or boosted gives 0.35 of a bar back** (`energy_per_target`), so a cast with something in reach costs about two thirds of a bar; an empty cast refunds nothing. Ult per enemy goes from 6 to 9.
+- Enemies are thrown faster, 1250 to 1350 units/s, and stay stunned longer (1.1 to 1.3 s).
+- Enemy bullets sent back do x4 damage (was x3), the hero's thrown items after a Momentum shift x5 (was x4), and the synergy for a body sent flying is x1.5 (was x1.3).
+- A body boosted by Momentum inside a gravity field also gets a crash bonus (x1.6, `boost_crash_mult`) and refunds energy.
+
+## 33. Gravity is stronger again
+
+- The field keeps its 215 unit radius (item 18 wanted a small range, so this is strength, not size). It lasts 5.0 s (was 4.2) and pulls at 7800 at its centre (was 5200). Bodies reach 1250 units/s on their own (was 950) and a Momentum boost goes up to 2300 (was 1900).
+- The black hole's core is 65 units wide (was 45) and crushes for 60 per second (was 30).
+- Boosted bodies crash x1.6 harder (see section 32).
+- A test checks that an enemy half way out reaches the centre in under a second and that a second at the core costs at least 45 health.
+
+## 34. Missiles come out together
+
+A Rocketeer's barrage is now a **salvo**: all of its missiles (5, was a stream of 5 over 0.7 s) leave the launcher on the same frame, in a fan (`fan` 0.7 rad) from slightly different points, climbing at slightly different angles and starting to home a few hundredths of a second apart (`climb_spread`, `arm_stagger`), so they arrive as one wave. Each does 11 (was 12), because they now all arrive at once, and 55 if a hero who stands still takes all five.
+
+- A missile hit now leaves only 0.05 s of immunity (`hurt_invulnerability`, usually 0.6 s), and a salvo shoves the hero once rather than once per missile, so a salvo lands as one blow instead of one hit and a long grace. In a test a hero who stands still takes all five within about 0.6 s.
+- One answer handles the whole salvo: a dimension shift, the coin, a Momentum throw (which turns every missile in reach back) or a gravity field.
+- `interval` is gone from `[elites.rocketeer.missiles]`; `salvo_time` (how long the launcher stays up after it fires) replaces it. The salvo still has its cooldown and cannot be spammed.
+
+## 35. Bombs and laser beams
+
+Two new ordinary enemies, a **Bomber** and a **Beamer**, join the rooms: a bomber from room 2 and a beamer from room 3, one of each, counted in the room's regular enemies, so the totals stay small (a test checks every room has at most 6 enemies including the elite).
+
+**Bombs** (`[enemies.bomber]`, `[projectiles.bomb]`)
+- The bomber winds its arm back (0.55 s, with the bomb held over its head) and lobs a bomb in an **arc** that lands where the hero stood (its aim locks 0.15 s before the throw, and the bomb takes 1.0 s to land, so he can move away). It never has more than 3 bombs in the room (`max_live`).
+- The bomb bounces and rolls to a stop and **glows brighter and blinks faster** as its fuse (1.8 s) burns down; for the last 0.9 s the floor shows how far the blast reaches (125 units).
+- The blast hurts the hero (24) and **every enemy near it** (45), shoves them and can send them flying into each other. A hero inside a surface dodges it.
+- **Momentum** (not the pull) throws a bomb away from the hero at 820 units/s; from then on it **goes off on the first enemy it touches**, scores like a crash ("BOMB") and pays energy and ult. A bomb that was thrown never has less than 0.6 s of fuse left.
+- **The coin** stops a bomb (it fizzles, with block aura). A bomb the hero threw passes through his own coin.
+- **Gravity** drags it around like anything else; a **black hole sets it off in the middle of whatever it gathered**, a white hole shoves it away.
+- A dimension shift on the space ahead presses a bomb into a surface like any projectile (its fuse waits).
+
+**Lasers** (`[enemies.beamer]`, `[projectiles.laser]`)
+- The beamer stops and the beam **blinks** along its line for 1.0 s, following the hero; 0.35 s before it fires the line **locks** and blinks much faster. Then it fires for 0.45 s: a thick bright beam that hurts once (16) anything on its line. Sidestepping after the lock, or shifting into a surface in the last moments, avoids it (the second counts as a dodge).
+- **Only the gravity shift acts on the beam itself.** The beam is traced as a path, so a **black hole bends it toward the hole** (and a white hole away), and a black hole on the line **swallows** the rest of it. The warning line is drawn along the same bent path, so the bend is visible before it fires. Momentum does nothing to a beam: it cannot bend, turn or cut it (it can still throw the beamer, and a stunned or thrown beamer loses its shot, like any enemy's wind-up).
+- **The coin stops it** and wears down while it does (it loses an extra 1.4 s of life per second of beam). Stopping a beam with the coin or a black hole scores ("BLOCK" / "SWALLOWED").
+- The beam is thin and chest-high, so it cannot be ducked under.
+
+Everything is in the balance file; the debug hook `GAMEOFF_ENEMIES=bomber,beamer` puts them in the first room to try them.
+
 ## Notes and assumptions
 
 - **Item 6 is open to two readings.** I read it as a complaint (the dodge ends on its own timer and you cannot stay), and made the duration resource-driven with manual early exit. If you instead want a short fixed dodge of 0.5 to 1 s, set `phaseDrain` very high or tell me and I will switch it.
@@ -372,6 +423,7 @@ Each enemy thrown, pulled in or boosted gives **6 ult** (`ult_gain_per_target`),
 - **Items 18 and 19:** the request leaves several numbers open, so these are my choices: the 170 unit field, 180 unit throw, 3.4 s life, the force curve and its 3200 peak, the 2.2 times boost, the 210 unit Momentum reach, the 1250 units/s throw and the 44 unit pull stop. The ball is aimed by the held direction (the same way the coin is) and not auto-aimed at enemies. Pulling leaves enemy bullets alone (see section 19). The old Force shift is removed outright; nothing of the room-wide gravity flip is left.
 - **Items 20 to 25:** the numbers are my choices (missile speed, turn rate and count, the elite health and damage values, the 4x projectile pull, the new gravity numbers); all are in the balance file now. Rooms are a chain, not a map (section 21). Elites are 3 kinds in a fixed order by room, not random. The old room-clear behaviour (automatic next room after 1.6 s) is gone: the door is the only way on.
 - **Items 26 to 31:** the design is mine where the request is open: the synergy multipliers and which statuses count, what "not recognising dodging" means (section 28, my reading), the aura meter's numbers and that it is separate from the score (now labelled SCORE), the dash's distance and cooldown and its default key C. All are in the balance file.
+- **Items 32 to 35:** the numbers are my choices throughout (all in the balance file). Where the request is open I chose: that "payment" for Momentum means crash damage, energy back and ult, rather than damage without a crash (item 17); that a salvo hits as one blow (a very short immunity after a missile, one shove per salvo); that bombs hurt everything near them, enemies included; that the beam is traced as a bent path and a black hole swallows it; that a bomber arrives in room 2 and a beamer in room 3 (inside the room's normal enemy count). Beams and bombs do not appear on elites; the debug hook `GAMEOFF_ENEMIES` shows them in any room.
 - **Items 9 to 13 were not in the original discussion**, so some choices are mine: the 1.5 s duration and 34 damage of the 4D blast (item 11), and the aim lock, the two-attacker cap and the melee arc (items 12 and 13). Each is a single constant or condition.
 - **Hero momentum:** none, by request. If a little acceleration is wanted later it only touches `Hero.Update`.
 - Not done: music, and tuning by feel. All numbers are first guesses, and the faster combat in particular needs a real play-through.
@@ -384,8 +436,9 @@ Each enemy thrown, pulled in or boosted gives **6 ult** (`ult_gain_per_target`),
 - Pass 5 tests: the ball's flight (a bit forward, in the held direction, then opens and closes), Shift making a white hole, a black hole dragging enemies to the centre and a white hole pushing them out, force rising toward the centre, the field being small and leaving outside enemies and the hero alone, the old ceiling lift being gone, bullets swallowed or turned away, the coin dragged, enemies crashing into each other and into the wall, Momentum multiplying what is in the field and flinging a resting body, bodies outside the field being left alone, the shorter reach and stronger throw, faster reflected bullets, and the Shift pull (enemies stop in front of the hero stunned and unhurt, from any direction, far ones and bullets untouched, the coin pulled in, pulled enemies crashing). I broke the force falloff, the field boost, the pull and the bullet swallowing on purpose to confirm each is caught. Two older tests were adjusted to the new numbers (the throw is long enough to reach the far wall now, so that test stands near the left wall).
 - Pass 6 tests: the balance file (the shipped one parses; no field is left at zero; a mistyped key, a missing key, a negative number, a zero health, a wrong schema, a chance above 1, a wind-up below the floor, an unknown elite, a move without its table and the reverse, a power costing more than the bar, and broken TOML are each rejected with a message naming the problem; all problems are reported together; a file on disk overrides the built-in one; changing a number changes the game); bullets, thrown items and missiles bent toward a black hole or away from a white one, and not at all beyond the edge, a bullet aimed at a white hole turned back; one elite per room holding the key, few enemies, the three kinds in order; the room staying locked until the elite falls and the key is taken, the key alone not being enough, the door leading on with a heal and a moment of grace, a hero inside a wall unable to use it, the key drifting to the hero and a far key staying put; every elite fighting 1800 frames of mixed input without breaking; every move being announced before it lands, the missile barrage count, fan, speed and cooldown, missiles flying straight until armed, turning at their limited rate, reaching a still hero, being dodged by a dimension shift, stopped by the coin and sent back by Momentum; the slash hitting after its wind-up and missing a sidestep or a hero in a wall; the dodge attack (crouch in place, untouchable dash, second warning, damage); the jump (long crouch, no dodge or block or stun, the leap height, the shockwave radius, open while recovering); blocking taking a quarter of the damage, a kicked elite guarding, a dodge making it untouchable and then not, an elite dodging a thrown item that would hit and not dodging over and over; elites being heavy; the gunner's burst; the key dropping where the elite fell and ordinary enemies dropping none; the stronger gravity and the core crush. I broke the projectile pull, the dodge immunity, the door's key rule and the wind-up floor on purpose to confirm each is caught. One older test was removed (automatic room advance) and a few gravity tests were adjusted to the new field size.
 - Pass 7 tests: the elite health cut; each synergy multiplier alone and stacked with the cap, thrown items getting it, crashes not; the post-shift charge and its expiry; the stronger chain, blast and crush numbers; a black hole setting up a kick; shifting just before a melee swing, a bullet and an elite slash counting as dodges, and an attack on the empty spot long after the shift not counting; Momentum filling the ult for a throw, a pull, several targets and a reflected bullet, and nothing for an empty reach; crashes feeding the hero; the aura meter filling, holding during a combo, draining without one, losing 40 when hit, capping, and multiplying regeneration, gains and the ult trickle (and giving none at zero); the dash covering its distance in the time, following the held or facing direction, the cooldown, costing nothing, giving no invulnerability, bringing a kick into range, staying in the room, refused inside a surface, and being kept through hit-stop. I broke the dodge window, the meter's decay and the synergy multiplier on purpose to confirm each is caught.
+- Pass 8 tests: Momentum refunding energy and filling ult per enemy and nothing for an empty reach; the x1.6 crash for thrown, pulled and boosted enemies and the tag fading after the crash; an enemy half way out dragged to a black hole's centre in under a second, a second at the core costing at least 45 health, the field still a pocket; all missiles of a salvo in the air on the same frame, spread out, only one salvo, landing within about a second on a hero who stands still, and one missile still hurting once; the bomber lobbing an arc that lands on the hero's spot, winding up first, never more than 3 bombs at once; the bomb glowing more and blowing on its fuse, hurting the hero and enemies in the blast and not one outside, missing a hero who moved, dodged from inside a surface, thrown by Momentum and going off on an enemy, not touched by a pull, stopped by the coin without going off, passing through the hero's own coin, set off by a black hole among what it gathered and pushed by a white hole; the beam blinking, locking and hurting once, a sidestep after the lock, the coin stopping it and wearing down, a gravity field bending it (toward a black hole, away from a white one) and a black hole swallowing it and protecting the hero behind it, Momentum doing nothing to it, a shift dodging it, a stunned or thrown beamer losing its shot; the rooms getting a bomber from room 2 and a beamer from room 3 with at most 6 enemies; the balance file rejecting a fuse shorter than the flight, a blink shorter than the minimum wind-up and a lock longer than the blink. I broke the beam's coin block, its line lock, its bend, the bomb's contact blast, the pull leaving bombs alone, the crash multiplier, the energy refund and the simultaneous salvo on purpose and confirmed each is caught.
 - Screenshots were taken from scripted runs for the gravity ball in flight, a black hole and a white hole, as well as the 4D shift (copies and threads, then the aftermath), the shield being pushed into an enemy and the wind-up poses, as well as the menus, every surface including the front, the shift cone grabbing enemies and bullets together, enemies sliding along the wall, and the ejected enemies slamming into the others.
 - The real build was launched and ran for several seconds with audio and storage enabled without crashing.
 - **Not verified by a person:** how the sounds actually sound, live key capture in the rebind screen, and how the new momentum feels in play (acceleration, deceleration and boost numbers are first guesses). Worth a manual try.
 
-*Prepared with Claude Code (Claude Sonnet 5.5): items 1 to 8 on 2026-11-04, items 9 to 13 on 2026-11-07, items 14 to 17 on 2026-11-08, items 18 and 19 on 2026-11-09, items 20 to 25 on 2026-11-11, items 26 to 31 on 2026-11-14.*
+*Prepared with Claude Code (Claude Sonnet 5.5): items 1 to 8 on 2026-11-04, items 9 to 13 on 2026-11-07, items 14 to 17 on 2026-11-08, items 18 and 19 on 2026-11-09, items 20 to 25 on 2026-11-11, items 26 to 31 on 2026-11-14, items 32 to 35 on 2026-11-15.*

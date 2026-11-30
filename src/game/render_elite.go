@@ -184,11 +184,14 @@ func (pn *painter) elite(e *Enemy) {
 	if el.immune > 0 { // untouchable: it flickers
 		body = mix(body, colWhite, 0.45+0.35*math.Sin(e.Walk*5))
 	}
-	pn.figure(figureSpec{pos: pos, height: e.Height, facing: toHero, walk: e.Walk, body: body, trim: trim,
-		squash: squash, flash: e.flash, lean: lean, handA: a, handB: b, gun: gun})
+	sprite := pn.foeSprite(e, pos, toHero)
+	if !sprite {
+		pn.figure(figureSpec{pos: pos, height: e.Height, facing: toHero, walk: e.Walk, body: body, trim: trim,
+			squash: squash, flash: e.flash, lean: lean, handA: a, handB: b, gun: gun})
+	}
 
-	// Weapons.
-	if bladeTip != nil && a.set {
+	// Weapons (the model has no sword in hand, so the blade is only drawn on the procedural figure).
+	if bladeTip != nil && a.set && !sprite {
 		from := shoulder.Add(a.off)
 		to := from.Add(*bladeTip)
 		pn.line(from, to, 6, alpha(pn.drain(colWhite), 0.9))

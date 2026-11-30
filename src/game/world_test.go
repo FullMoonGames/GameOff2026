@@ -40,6 +40,7 @@ func TestEveryPowerCostsOneBar(t *testing.T) {
 		w, e = arena(Melee)
 		e.cd = 99
 		w.Hero.Energy = 1.5
+		e.Pos.X = w.Hero.Pos.X + 400 // out of reach, so Momentum has nothing to refund
 		step(w, 1, c.in)
 		if !c.done(w) {
 			t.Errorf("%s: should work with one bar", c.name)

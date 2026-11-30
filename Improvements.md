@@ -1,6 +1,6 @@
-> **STATUS: IMPLEMENTED** (all 31 items). Items 1 to 6: `feature/improvements-pass-1`. Items 7 and 8: `feature/space-shift-momentum`. Items 9 to 13: `feature/improvements-pass-3`. Items 14 to 17: `feature/improvements-pass-4`. Items 18 and 19: `feature/improvements-pass-5`. Items 20 to 25: `feature/improvements-pass-6`. Items 26 to 31: `feature/improvements-pass-7`.
+> **STATUS: IMPLEMENTED** (all 35 items). Items 1 to 6: `feature/improvements-pass-1`. Items 7 and 8: `feature/space-shift-momentum`. Items 9 to 13: `feature/improvements-pass-3`. Items 14 to 17: `feature/improvements-pass-4`. Items 18 and 19: `feature/improvements-pass-5`. Items 20 to 25: `feature/improvements-pass-6`. Items 26 to 31: `feature/improvements-pass-7`. Items 32 to 35: `feature/improvements-pass-8`.
 > Details, assumptions and test notes are in [Improvements_results.md](Improvements_results.md).
-> _Watermark: reviewed and implemented by Claude Code (Claude Sonnet 5.5), items 1 to 8 on 2026-11-04, items 9 to 13 on 2026-11-07, items 14 to 17 on 2026-11-08, items 18 and 19 on 2026-11-09, items 20 to 25 on 2026-11-11, items 26 to 31 on 2026-11-14._
+> _Watermark: reviewed and implemented by Claude Code (Claude Sonnet 5.5), items 1 to 8 on 2026-11-04, items 9 to 13 on 2026-11-07, items 14 to 17 on 2026-11-08, items 18 and 19 on 2026-11-09, items 20 to 25 on 2026-11-11, items 26 to 31 on 2026-11-14, items 32 to 35 on 2026-11-15._
 
 ---
 
@@ -56,5 +56,12 @@ Added in the seventh pass:
 30. We need this to happen: Aura meter. Aura meter increases the rate of ability bar replenishment and ult. It falls down if we get hit or not get combos in.
 31. The biggest problem right now is our lack of mobility and reposition. Our abilities have low range but our lack of mobility means it is difficult to quickly chain them. This means, we need to do the following - give an actual small lunge. This is a quick movement skill, similar to bloodborne dash/dodge. But this will not have iframes, and is mainly supposed to be used as a repositioning idea.
 
+Added in the eighth pass:
+
+32. Increase the strength of the momentum shift skill. It doesn't give enough payment for such small range.
+33. Increase the strength of skill 4.
+34. Right now the missiles are coming one after the other, instead we need to have missiles coming at the sametime. That way it will be more impactful.
+35. New addition: Bombs and laser beams. Bombs - Enemies throw bombs at us, they go in parabolic projectiles, they will glow a bit before blowing up. We can push them away with momentum shifts, block them with shields, and even use the gravity shift on them. Laser beams are different - They blink a bit before firing lasers. Only skill 4 works on them, momentum shifts do not work for this. Coin shield works as well.
+
 ---
-_Items 1 to 8 implemented with Claude Code (Claude Sonnet 5.5) on 2026-11-04, items 9 to 13 on 2026-11-07, items 14 to 17 on 2026-11-08, items 18 and 19 on 2026-11-09, items 20 to 25 on 2026-11-11, items 26 to 31 on 2026-11-14. See [Improvements_results.md](Improvements_results.md)._
+_Items 1 to 8 implemented with Claude Code (Claude Sonnet 5.5) on 2026-11-04, items 9 to 13 on 2026-11-07, items 14 to 17 on 2026-11-08, items 18 and 19 on 2026-11-09, items 20 to 25 on 2026-11-11, items 26 to 31 on 2026-11-14, items 32 to 35 on 2026-11-15. See [Improvements_results.md](Improvements_results.md)._
