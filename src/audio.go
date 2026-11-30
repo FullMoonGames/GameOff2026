@@ -1,10 +1,12 @@
 package main
 
 import (
+	"bytes"
+	"log"
 	"math"
 	"math/rand/v2"
 
-	"github.com/hajimehoshi/ebiten/v2/audio"
+	"github.com/ebitengine/oto/v3"
 
 	"github.com/FullMoonGames/GameOff2026/game"
 )
@@ -83,19 +85,35 @@ func synth(c clip) []byte {
 	return buf
 }
 
-// Audio plays the synthesised effects. A nil *Audio is silent.
+// Audio plays the synthesised effects. A nil *Audio is silent, and so is an
+// Audio whose device failed to start: a missing, busy or odd audio device must
+// never stop the game from running.
 type Audio struct {
-	ctx      *audio.Context
+	ctx      *oto.Context
+	readyCh  <-chan struct{}
+	ready    bool
+	failed   bool
 	pcm      map[game.Sound][]byte
 	settings *Settings
-	active   []*audio.Player
+	active   []*oto.Player
 	lastTick map[game.Sound]int
 	tick     int
 }
 
+// newAudio opens the audio device. It returns nil (silent) if that fails.
 func newAudio(s *Settings) *Audio {
+	ctx, ready, err := oto.NewContext(&oto.NewContextOptions{
+		SampleRate:   sampleRate,
+		ChannelCount: 2,
+		Format:       oto.FormatSignedInt16LE,
+	})
+	if err != nil {
+		log.Println("sound is off, audio device unavailable:", err)
+		return nil
+	}
 	a := &Audio{
-		ctx:      audio.NewContext(sampleRate),
+		ctx:      ctx,
+		readyCh:  ready,
 		pcm:      make(map[game.Sound][]byte, len(clips)),
 		settings: s,
 		lastTick: map[game.Sound]int{},
@@ -106,7 +124,29 @@ func newAudio(s *Settings) *Audio {
 	return a
 }
 
-// Tick advances the audio clock; call once per update.
+// usable reports whether the device has finished starting and is working. The
+// device initialises in the background, so this also notices a late failure.
+func (a *Audio) usable() bool {
+	if a.failed {
+		return false
+	}
+	if !a.ready {
+		select {
+		case <-a.readyCh:
+			if err := a.ctx.Err(); err != nil {
+				log.Println("sound is off, audio device failed to start:", err)
+				a.failed = true
+				return false
+			}
+			a.ready = true
+		default:
+			return false
+		}
+	}
+	return true
+}
+
+// Tick advances the audio clock and frees finished players; call once per update.
 func (a *Audio) Tick() {
 	if a == nil {
 		return
@@ -116,13 +156,15 @@ func (a *Audio) Tick() {
 	for _, p := range a.active {
 		if p.IsPlaying() {
 			live = append(live, p)
+		} else {
+			p.Close()
 		}
 	}
 	a.active = live
 }
 
 func (a *Audio) Play(s game.Sound) {
-	if a == nil || a.settings.Muted {
+	if a == nil || a.settings.Muted || !a.usable() {
 		return
 	}
 	vol := a.settings.Master * a.settings.Effects
@@ -138,7 +180,7 @@ func (a *Audio) Play(s game.Sound) {
 	if len(a.active) >= 24 {
 		return
 	}
-	p := a.ctx.NewPlayerFromBytes(pcm)
+	p := a.ctx.NewPlayer(bytes.NewReader(pcm))
 	p.SetVolume(vol)
 	p.Play()
 	a.active = append(a.active, p) // keep a reference so it is not collected mid-play

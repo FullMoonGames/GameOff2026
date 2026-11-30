@@ -67,7 +67,7 @@ func (w *World) drawHUD(dst *ebiten.Image, pn *painter) {
 	powers := []struct {
 		key, name string
 		cost      float64
-	}{{"1", "DIM", CostDimension}, {"2", "MOM", CostMomentum}, {"3", "SIZE", CostSize}, {"4", "FORCE", CostForce}}
+	}{{"Spc", "DIM", CostDimension}, {"2", "MOM", CostMomentum}, {"3", "SIZE", CostSize}, {"4", "FORCE", CostForce}}
 	for _, p := range powers {
 		bx := x0 + 24 + (p.cost-1)*52
 		lbl := p.key + " " + p.name
@@ -90,7 +90,7 @@ func (w *World) drawHUD(dst *ebiten.Image, pn *painter) {
 	}
 	bar(x0+24, uy, 250, 14, h.Ult/MaxUlt, uc)
 	if h.Ult >= MaxUlt {
-		ebitenutil.DebugPrintAt(dst, "SPACE: TIME SHIFT", int(x0)+24, int(uy)+18)
+		ebitenutil.DebugPrintAt(dst, "5: TIME SHIFT", int(x0)+24, int(uy)+18)
 	}
 
 	// Score block.
@@ -101,7 +101,7 @@ func (w *World) drawHUD(dst *ebiten.Image, pn *painter) {
 	}
 
 	if h.Phased {
-		msg := "DIMENSION SHIFT: " + h.Surf.String() + " - press 1 to leave"
+		msg := "DIMENSION SHIFT: " + h.Surf.String() + " - press Space to leave"
 		ebitenutil.DebugPrintAt(dst, msg, ScreenW/2-len(msg)*3, ScreenH-90)
 		bar(ScreenW/2-80, ScreenH-70, 160, 8, h.Energy/MaxEnergy, colSky)
 	}
@@ -117,6 +117,6 @@ func (w *World) drawHUD(dst *ebiten.Image, pn *painter) {
 		bigText(dst, "ENTER: retry room    ESC: menu", ScreenW/2, 230, 2, colText)
 	}
 	ebitenutil.DebugPrintAt(dst,
-		"1 Dimension (hold A/D/W/S/Q/E to pick the surface, Shift = aim at enemy)   2 Momentum   3 Size   4 Force   Space Time   Esc pause",
+		"Space Dimension (hold A/D/W/S/Q/E = surface, +Shift = shift the space ahead)   2 Momentum   3 Size   4 Force   5 Time   Esc pause",
 		24, ScreenH-22)
 }

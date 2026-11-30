@@ -25,13 +25,20 @@ const (
 	meleeStrike  = 0.10
 	rangedWindup = 0.38
 
+	// Enemies have momentum: the AI asks for a velocity and they ramp toward it.
+	// Knockback and lunges are just velocity, and bleed off at the deceleration.
+	enemyAccel = 1300.0 // units/s^2 when speeding up
+	enemyDecel = 1200.0 // units/s^2 when slowing down or overspeed
+
 	// Speed below which a landing does no damage.
 	impactThreshold = 250.0
 
-	// Dimension shift on an enemy: sucked in, held briefly, then fired out.
+	// Dimension shift on an enemy: sucked in, carried along the surface by the
+	// momentum it had, then fired back out.
 	enemyPhaseBlend = 0.25
 	enemyPhaseHold  = 0.55
-	ejectSpeed      = 980.0
+	inSurfaceDrag   = 0.8   // per second, how fast sliding inside a surface slows
+	ejectBoost      = 720.0 // extra speed added on top of preserved momentum
 	ejectTime       = 1.2
 )
 
@@ -44,6 +51,7 @@ type Enemy struct {
 	timer  float64
 	cd     float64
 	atkDir Vec3
+	want   Vec3 // velocity the AI is asking for this frame (flat)
 
 	stun, bound, flash, fireVis float64
 	stored                      Vec3 // knockback received while time was stopped
@@ -52,11 +60,15 @@ type Enemy struct {
 	shovedBy                    *Shield
 
 	// Dimension shift: pressed into surf for phaseLeft seconds, then ejected.
+	// inVel is the momentum along the surface it carries while inside, and
+	// inNormal the speed it had into the surface, which comes back out.
 	surf      Surface
 	phaseT    float64
 	phaseLeft float64
 	ghost     Vec3
 	surfPos   Vec3
+	inVel     Vec3
+	inNormal  float64
 	ejected   bool
 	ejectLeft float64
 	victims   map[*Enemy]bool
@@ -89,6 +101,9 @@ func (e *Enemy) Disabled() bool { return e.airborne || e.stun > 0 || e.bound > 0
 // inWall reports whether the enemy is pressed into a surface and untouchable.
 func (e *Enemy) inWall() bool { return e.surf != SurfNone }
 
+// Speed is the enemy's current speed, used for damage and effects.
+func (e *Enemy) Speed() float64 { return e.Vel.Len() }
+
 // drawPos is where the body is drawn, blending toward the surface while sucked in.
 func (e *Enemy) drawPos() Vec3 {
 	if e.surf == SurfNone {
@@ -98,7 +113,7 @@ func (e *Enemy) drawPos() Vec3 {
 }
 
 func (e *Enemy) Update(w *World, dt float64) {
-	if dt == 0 {
+	if dt == 0 || e.dead {
 		return
 	}
 	e.flash = max(0, e.flash-dt)
@@ -114,22 +129,21 @@ func (e *Enemy) Update(w *World, dt float64) {
 		return
 	}
 	e.ghost = e.Pos
-	e.physics(w, dt)
-	if e.dead {
-		return
-	}
+
+	e.want = Vec3{}
 	if e.Disabled() {
 		if e.state != stChase {
 			e.state, e.cd = stChase, 0.4
 		}
-		return
+	} else {
+		switch e.Kind {
+		case Melee:
+			e.meleeAI(w, dt)
+		case Ranged:
+			e.rangedAI(w, dt)
+		}
 	}
-	switch e.Kind {
-	case Melee:
-		e.meleeAI(w, dt)
-	case Ranged:
-		e.rangedAI(w, dt)
-	}
+	e.physics(w, dt)
 }
 
 func (e *Enemy) physics(w *World, dt float64) {
@@ -162,13 +176,33 @@ func (e *Enemy) physics(w *World, dt float64) {
 	}
 	e.airborne = e.Pos.Z > 2
 
+	// Ramp the flat velocity toward what the AI wants. Slowing (or being over
+	// the wanted speed after a knockback) uses the deceleration.
+	cur := Vec3{e.Vel.X, e.Vel.Y, 0}
+	rate := enemyAccel
+	if e.want.FlatLen() < cur.FlatLen() {
+		rate = enemyDecel
+	}
+	dv := e.want.Sub(cur)
+	if l := dv.FlatLen(); l <= rate*dt {
+		cur = e.want
+	} else {
+		cur = cur.Add(dv.Scale(rate * dt / l))
+	}
+	e.Vel.X, e.Vel.Y = cur.X, cur.Y
+
 	e.Pos.X += e.Vel.X * dt
 	e.Pos.Y += e.Vel.Y * dt
-	f := math.Max(0, 1-8*dt)
-	e.Vel.X *= f
-	e.Vel.Y *= f
-	e.Pos.X = max(e.Radius, min(RoomW-e.Radius, e.Pos.X))
-	e.Pos.Y = max(e.Radius, min(RoomD-e.Radius, e.Pos.Y))
+	if e.Pos.X < e.Radius {
+		e.Pos.X, e.Vel.X = e.Radius, max(0, e.Vel.X)
+	} else if e.Pos.X > RoomW-e.Radius {
+		e.Pos.X, e.Vel.X = RoomW-e.Radius, min(0, e.Vel.X)
+	}
+	if e.Pos.Y < e.Radius {
+		e.Pos.Y, e.Vel.Y = e.Radius, max(0, e.Vel.Y)
+	} else if e.Pos.Y > RoomD-e.Radius {
+		e.Pos.Y, e.Vel.Y = RoomD-e.Radius, min(0, e.Vel.Y)
+	}
 }
 
 // flushStored releases knockback saved up while time was stopped.
@@ -177,42 +211,70 @@ func (e *Enemy) flushStored() {
 	e.stored = Vec3{}
 }
 
+// walk asks the physics for a flat velocity this frame; it does not move the body.
 func (e *Enemy) walk(dir Vec3, speed, dt float64) {
-	e.Pos.X += dir.X * speed * dt
-	e.Pos.Y += dir.Y * speed * dt
+	e.want = e.want.Add(dir.Scale(speed))
 	e.Walk += dt * 11
 }
 
-// enterSurface sucks the enemy into a surface. They are untouchable until
-// they are ejected back out toward the other enemies.
+// enterSurface presses the enemy into a surface. The part of its velocity along
+// the surface is kept and carries it across while inside; the part heading into
+// the surface is remembered and comes back out on release.
 func (e *Enemy) enterSurface(w *World, s Surface) {
+	n := s.Normal()
+	v := e.Vel.Add(e.stored) // pending time-stop knockback is momentum too
+	e.stored = Vec3{}
+	e.inNormal = max(0, -v.Dot(n))
+	e.inVel = v.Sub(n.Scale(v.Dot(n)))
+
 	e.surf = s
 	e.ghost = e.Pos
 	e.Pos = s.Snap(e.Pos, e.Radius, e.Height)
 	e.surfPos = e.Pos
 	e.phaseT = 0
 	e.phaseLeft = enemyPhaseHold
-	e.Vel, e.stored = Vec3{}, Vec3{}
+	e.Vel = Vec3{}
 	e.state, e.airborne = stChase, false
 	w.ring(s.center(e.Pos, e.Height), 12, colPeach, 160, 3)
-	w.sound(SndPhaseIn)
 	w.floatText(e.ghost.Add(Vec3{0, 0, e.Height + 24}), "SUCKED IN", colPeach)
 }
 
 func (e *Enemy) updateInWall(w *World, dt float64) {
 	e.phaseT = min(1, e.phaseT+dt/enemyPhaseBlend)
+
+	// Slide across the surface with the momentum it went in with.
+	e.inVel = e.inVel.Scale(max(0, 1-inSurfaceDrag*dt))
+	step := e.inVel.Scale(dt)
+	want := e.Pos.Add(step)
+	np := e.surf.Snap(want, e.Radius, e.Height)
+	if np.X != want.X {
+		e.inVel.X = 0
+	}
+	if np.Y != want.Y {
+		e.inVel.Y = 0
+	}
+	if np.Z != want.Z {
+		e.inVel.Z = 0
+	}
+	e.Pos, e.surfPos = np, np
+
 	e.phaseLeft -= dt
 	if e.phaseLeft > 0 {
 		return
 	}
+	e.exitSurface(w)
+}
 
-	// Fire out of the wall at the nearest other enemy, or straight off the
-	// surface if nobody else is left.
+// exitSurface fires the enemy back into the room. It leaves with the momentum it
+// carried along the surface, the speed it had into the surface now pointing out,
+// and a boost aimed at the nearest other enemy.
+func (e *Enemy) exitSurface(w *World) {
 	n := e.surf.Normal()
 	e.Pos = e.surfPos.Add(n.Scale(e.Radius + 6))
 	e.Pos.X = max(e.Radius, min(RoomW-e.Radius, e.Pos.X))
 	e.Pos.Y = max(e.Radius, min(RoomD-e.Radius, e.Pos.Y))
 	e.Pos.Z = max(0, min(RoomH-e.Height, e.Pos.Z))
+
 	dir := n
 	var best *Enemy
 	bd := math.Inf(1)
@@ -227,31 +289,33 @@ func (e *Enemy) updateInWall(w *World, dt float64) {
 	if best != nil {
 		dir = best.Center().Sub(e.Center()).Norm()
 	}
+	vel := e.inVel.Add(n.Scale(e.inNormal)).Add(dir.Scale(ejectBoost))
 	switch e.surf {
 	case SurfFloor:
-		dir.Z = max(dir.Z, 0.15)
+		vel.Z = max(vel.Z, 0.15*vel.Len())
 	case SurfCeiling:
-		dir.Z = min(dir.Z, -0.15)
+		vel.Z = min(vel.Z, -0.15*vel.Len())
 	}
-	dir = dir.Norm()
 
 	e.surf, e.phaseT = SurfNone, 0
+	e.inVel, e.inNormal = Vec3{}, 0
 	e.ghost = e.Pos
 	e.ejected, e.ejectLeft = true, ejectTime
 	e.victims = map[*Enemy]bool{}
-	e.Vel = dir.Scale(ejectSpeed)
+	e.Vel = vel
 	w.burst(e.Center(), 14, colPeach, 260, 3)
 	w.shake = max(w.shake, 5)
 	w.sound(SndEject)
 }
 
-// updateEjected flies the enemy straight until it hits another enemy (damaging
-// and scoring for each) or slams into the room.
+// updateEjected flies the enemy on its momentum until it hits another enemy
+// (damaging and scoring for each) or slams into the room. Faster hits hurt more.
 func (e *Enemy) updateEjected(w *World, dt float64) {
 	e.ghost = e.Pos
 	e.ejectLeft -= dt
 	e.Pos = e.Pos.Add(e.Vel.Scale(dt))
 	e.Walk += dt * 20
+	speed := e.Vel.Len()
 	dir := e.Vel.Norm()
 
 	for _, o := range w.Enemies {
@@ -263,7 +327,8 @@ func (e *Enemy) updateEjected(w *World, dt float64) {
 			continue
 		}
 		e.victims[o] = true
-		w.hitEnemy(o, 28, Vec3{dir.X * 560, dir.Y * 560, 160}, 0.9)
+		dmg := min(60, 12+0.025*speed)
+		w.hitEnemy(o, dmg, Vec3{dir.X * 560, dir.Y * 560, 160}, 0.9)
 		n := w.addAura(60)
 		w.floatText(o.Pos.Add(Vec3{0, 0, o.Height + 36}), "SLAM +"+itoa(n), colPeach)
 		w.gain(0.4, 8)
@@ -281,15 +346,17 @@ func (e *Enemy) updateEjected(w *World, dt float64) {
 	e.Pos.Z = max(0, min(top, e.Pos.Z))
 	if slam || e.ejectLeft <= 0 {
 		e.ejected = false
-		e.Vel = Vec3{}
 		e.victims = nil
 		if slam {
+			e.Vel = Vec3{}
 			e.stun = max(e.stun, 1.1)
 			w.shake = max(w.shake, 7)
 			w.ring(e.Pos, 10, colPeach, 200, 3)
 			w.sound(SndSlam)
-			w.hitEnemy(e, 14, Vec3{}, 1.1)
+			w.hitEnemy(e, min(40, 8+0.01*speed), Vec3{}, 1.1)
 		}
+		// Out of time without hitting anything: keep the momentum and let
+		// the normal deceleration bleed it off.
 	}
 }
 
@@ -312,13 +379,15 @@ func (e *Enemy) meleeAI(w *World, dt float64) {
 		e.timer -= dt
 		if e.timer <= 0 {
 			e.state, e.timer = stStrike, meleeStrike
-			e.Pos = e.Pos.Add(e.atkDir.Scale(34)) // lunge
+			// Lunge on momentum: the body surges forward and bleeds the speed off.
+			e.Vel.X, e.Vel.Y = e.atkDir.X*360, e.atkDir.Y*360
+			lunged := e.Pos.Add(e.atkDir.Scale(34))
 			reach := e.Radius + h.Radius + 46
-			if h.Pos.Sub(e.Pos).FlatLen() < reach && math.Abs(h.Pos.Z-e.Pos.Z) < 90 {
+			if h.Pos.Sub(lunged).FlatLen() < reach && math.Abs(h.Pos.Z-e.Pos.Z) < 90 {
 				if h.Phased {
 					w.dodged(h.Pos)
 				} else {
-					w.damageHero(10, e.Pos)
+					w.damageHero(10, lunged)
 				}
 			}
 			w.burst(e.Pos.Add(e.atkDir.Scale(30)).Add(Vec3{0, 0, 40}), 6, colRed, 200, 3)

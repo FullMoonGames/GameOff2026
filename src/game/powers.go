@@ -77,7 +77,7 @@ func (s *Shield) Update(w *World) {
 		e.Pos = e.Pos.Add(dir.Scale(s.R + e.Radius - l))
 	}
 	for _, p := range w.Projs {
-		if p.FromHero || p.Inert || p.Life <= 0 {
+		if p.FromHero || p.Inert || p.inWall() || p.Life <= 0 {
 			continue
 		}
 		if p.Pos.Sub(s.Pos).FlatLen() < s.R && p.Pos.Z < cy+s.R {

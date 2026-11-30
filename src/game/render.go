@@ -114,6 +114,7 @@ func (w *World) Draw(dst *ebiten.Image) {
 	pn := w.newPainter(dst)
 	dst.Fill(colBase)
 	pn.room(w)
+	pn.shiftCone(w)
 
 	type item struct {
 		y  float64
@@ -507,6 +508,10 @@ func (pn *painter) enemy(e *Enemy) {
 }
 
 func (pn *painter) projectile(p *Projectile) {
+	if p.inWall() {
+		pn.flatProjectile(p)
+		return
+	}
 	c := p.Kind.color()
 	if p.Slowed {
 		c = colSky
@@ -608,4 +613,45 @@ func (pn *painter) effects(w *World) {
 	if w.Over {
 		full(alpha(colBase, 0.6))
 	}
+}
+
+// shiftCone flashes the wedge of space a shift just grabbed, and lights the
+// surface it was sent into.
+func (pn *painter) shiftCone(w *World) {
+	fx := w.shiftFx
+	if fx.t <= 0 {
+		return
+	}
+	k := fx.t / shiftFxTime
+	f := Vec3{fx.facing.X, fx.facing.Y, 0}.Norm()
+	if f == (Vec3{}) {
+		f = Vec3{Y: 1}
+	}
+	perp := Vec3{-f.Y, f.X, 0}
+	at := func(fwd, lat float64) Vec3 {
+		p := fx.pos.Add(f.Scale(fwd)).Add(perp.Scale(lat))
+		return Vec3{max(0, min(RoomW, p.X)), max(0, min(RoomD, p.Y)), 0.5} // keep it on the floor
+	}
+	near, far := -30.0, shiftRange
+	ps := []Vec3{at(near, -70), at(near, 70), at(far, 70+0.65*far), at(far, -(70 + 0.65*far))}
+	pn.poly(alpha(colSky, 0.18*k), ps[0], ps[1], ps[2], ps[3])
+	pn.line(ps[0], ps[3], 2, alpha(colSky, 0.7*k))
+	pn.line(ps[1], ps[2], 2, alpha(colSky, 0.7*k))
+	pn.surfaceGlow(fx.surf, k*0.8, colSky)
+}
+
+// flatProjectile draws a projectile pressed into a surface: a glowing dot
+// with a streak showing the momentum it is carrying along the surface.
+func (pn *painter) flatProjectile(p *Projectile) {
+	c := pn.drain(colSky)
+	x, y, s := pn.cam.project(p.Pos)
+	sf := float32(s)
+	if p.Vel.Len() > 1 {
+		tail := p.Pos.Sub(p.Vel.Norm().Scale(40))
+		x2, y2, _ := pn.cam.project(tail)
+		vector.StrokeLine(pn.dst, x2, y2, x, y, 7*sf, alpha(c, 0.3), true)
+		vector.StrokeLine(pn.dst, x2, y2, x, y, 3*sf, c, true)
+	}
+	vector.StrokeCircle(pn.dst, x, y, 9*sf, 2, alpha(c, 0.8), true)
+	vector.FillCircle(pn.dst, x, y, 4*sf, p.Kind.color(), true)
 }

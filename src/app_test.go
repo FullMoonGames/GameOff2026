@@ -142,3 +142,20 @@ func TestSliderLabel(t *testing.T) {
 		t.Fatalf("got %q", got)
 	}
 }
+
+// A missing, busy or failed audio device must silence the game, never crash it.
+func TestBrokenAudioIsSilentNotFatal(t *testing.T) {
+	var none *Audio
+	none.Tick()
+	none.Play(game.SndHit) // a nil Audio is silent
+
+	set := defaultSettings()
+	broken := &Audio{failed: true, settings: &set, pcm: map[game.Sound][]byte{game.SndHit: synth(clips[game.SndHit])}}
+	broken.Tick()
+	broken.Play(game.SndHit) // a device that failed to start must not be touched
+
+	muted := set
+	muted.Muted = true
+	quiet := &Audio{settings: &muted, ready: true, pcm: broken.pcm}
+	quiet.Play(game.SndHit) // muted: returns before any device call
+}

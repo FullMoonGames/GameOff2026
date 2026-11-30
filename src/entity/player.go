@@ -54,3 +54,5 @@ func (e *Entity) MoveDel(x, y, z float64) {
 	e.Pos.Y += y
 	e.Pos.Z += z
 }
+
+func (a Vec3) Dot(b Vec3) float64 { return a.X*b.X + a.Y*b.Y + a.Z*b.Z }
