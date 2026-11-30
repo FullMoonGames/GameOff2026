@@ -35,38 +35,36 @@ func TestForceShiftLiftsThenSlamsEnemies(t *testing.T) {
 	}
 }
 
-func TestEnergyGatesPowers(t *testing.T) {
-	w, _ := arena(Melee)
-	w.Hero.Energy = 3
-	step(w, 1, Input{Force: true})
-	if w.gravDir != 1 || w.Hero.Energy < 3 {
-		t.Fatal("force shift needs 4 bars and must not spend when refused")
+// Every shift costs one bar: refused (and not charged) without it.
+func TestEveryPowerCostsOneBar(t *testing.T) {
+	cases := []struct {
+		name string
+		in   Input
+		done func(w *World) bool
+	}{
+		{"momentum", Input{Momentum: true}, func(w *World) bool { return w.Hero.MomentumT > 0 }},
+		{"size", Input{Size: true}, func(w *World) bool { return w.Shield != nil }},
+		{"force", Input{Force: true}, func(w *World) bool { return w.gravDir < 0 }},
+		{"dimension", Input{Dimension: true}, func(w *World) bool { return w.Hero.Phased }},
 	}
-	step(w, 1, Input{Size: true})
-	if w.Shield == nil || w.Hero.Energy > 0.2 {
-		t.Fatalf("size shift costs 3 bars, energy=%.2f", w.Hero.Energy)
-	}
-}
-
-func TestTimeStopFreezesWorldAndStoresKnockback(t *testing.T) {
-	w, e := arena(Melee)
-	w.Hero.Ult = MaxUlt
-	step(w, 1, Input{Time: true})
-	if w.TimeStop <= 0 {
-		t.Fatal("time should be stopped")
-	}
-	x := e.Pos.X
-	step(w, 1, Input{Kick: true})
-	step(w, 60, Input{})
-	if e.Pos.X != x {
-		t.Fatalf("enemy moved during time stop: %.1f -> %.1f", x, e.Pos.X)
-	}
-	if e.stored == (Vec3{}) {
-		t.Fatal("kick during time stop should store knockback")
-	}
-	step(w, 200, Input{})
-	if w.TimeStop > 0 || e.Pos.X == x {
-		t.Fatalf("time should resume and release the stored hit, x=%.1f", e.Pos.X)
+	for _, c := range cases {
+		w, e := arena(Melee)
+		e.cd = 99
+		w.Hero.Energy = 0.9
+		step(w, 1, c.in)
+		if c.done(w) || w.Hero.Energy < 0.9 {
+			t.Errorf("%s: should be refused below one bar (energy %.2f)", c.name, w.Hero.Energy)
+		}
+		w, e = arena(Melee)
+		e.cd = 99
+		w.Hero.Energy = 1.5
+		step(w, 1, c.in)
+		if !c.done(w) {
+			t.Errorf("%s: should work with one bar", c.name)
+		}
+		if w.Hero.Energy > 0.55 {
+			t.Errorf("%s: should cost exactly one bar, energy %.2f -> %.2f", c.name, 1.5, w.Hero.Energy)
+		}
 	}
 }
 

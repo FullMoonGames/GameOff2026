@@ -86,6 +86,12 @@ func (h *Hero) Update(w *World, in Input) {
 	}
 	h.Energy = min(MaxEnergy, h.Energy+0.2*Dt)
 
+	// In the 4D shift the hero is not in the room: his copies are doing the work.
+	if w.TimeStop > 0 {
+		h.Moving = false
+		return
+	}
+
 	mx, my := in.MoveX, in.MoveY
 	if l := math.Hypot(mx, my); l > 1 {
 		mx, my = mx/l, my/l
@@ -125,8 +131,15 @@ func (h *Hero) Update(w *World, in Input) {
 			h.enterPhase(w, chooseSurface(in, h.Pos))
 		}
 	}
-	if in.Momentum && w.spend(CostMomentum) {
-		w.castMomentum()
+	if in.Momentum {
+		// With a coin shield out, Momentum + a direction pushes the shield that way.
+		if dir := (Vec3{X: mx, Y: my}).FlatNorm(); w.Shield != nil && dir != (Vec3{}) {
+			if w.spend(CostMomentum) {
+				w.pushShield(dir)
+			}
+		} else if w.spend(CostMomentum) {
+			w.castMomentum()
+		}
 	}
 	if in.Size && w.spend(CostSize) {
 		w.castSize()
@@ -135,11 +148,14 @@ func (h *Hero) Update(w *World, in Input) {
 		w.castForce()
 	}
 	if in.Time {
-		if h.Ult >= MaxUlt && w.TimeStop <= 0 {
+		switch {
+		case h.Ult < MaxUlt:
+			w.floatText(h.Pos.Add(Vec3{0, 0, 100}), "ULT NOT READY", colRed)
+		case !w.hasBlitzTargets():
+			w.floatText(h.Pos.Add(Vec3{0, 0, 100}), "NO TARGETS", colRed)
+		default:
 			h.Ult = 0
 			w.castTime()
-		} else {
-			w.floatText(h.Pos.Add(Vec3{0, 0, 100}), "ULT NOT READY", colRed)
 		}
 	}
 
@@ -167,9 +183,6 @@ func (h *Hero) slide(w *World, mx, my float64) {
 	h.PhaseT = min(1, h.PhaseT+Dt/phaseBlend)
 
 	h.phaseAge += Dt
-	if w.TimeStop > 0 {
-		return // powers are free while time is stopped
-	}
 	h.Energy = max(0, h.Energy-phaseDrain*Dt)
 	if h.phaseAge >= phaseMinStay && h.Energy <= 0 {
 		h.exitPhase(w)
@@ -189,9 +202,8 @@ func (h *Hero) enterPhase(w *World, s Surface) {
 	w.sound(SndPhaseIn)
 }
 
-// exitPhase pops the hero back into 3D. If an enemy is nearby the hero
-// lands on it with a chained strike.
-func (h *Hero) exitPhase(w *World) {
+// popOut puts the hero back into the room, just outside the surface.
+func (h *Hero) popOut(w *World) {
 	h.Phased = false
 	h.surfPos = h.Pos
 	w.ring(h.Surf.center(h.Pos, h.Height), 14, colSky, 160, 3)
@@ -204,7 +216,12 @@ func (h *Hero) exitPhase(w *World) {
 	h.Pos.Z = max(0, h.Pos.Z)
 	h.ghost = h.Pos
 	h.Vel = Vec3{}
+}
 
+// exitPhase pops the hero back into 3D. If an enemy is nearby the hero
+// lands on it with a chained strike.
+func (h *Hero) exitPhase(w *World) {
+	h.popOut(w)
 	e := w.nearestEnemy(h.Pos, 420)
 	if e == nil {
 		return
@@ -352,7 +369,7 @@ func (h *Hero) throw(w *World) {
 	}
 	h.throwDir = dir
 	h.throwVis = throwDur
-	speed, dmg, fast := 620.0, item.dmg, false
+	speed, dmg, fast := ThrowSpeed, item.dmg, false
 	if h.MomentumT > 0 {
 		speed, dmg, fast = speed*2.2, dmg*4, true
 	}

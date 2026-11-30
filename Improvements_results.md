@@ -1,9 +1,10 @@
 # Improvements: results
 
-Outcome of the eight items in [Improvements.md](Improvements.md).
+Outcome of the thirteen items in [Improvements.md](Improvements.md).
 
 - Items 1 to 6: branch `feature/improvements-pass-1` (PR #4).
 - Items 7 and 8 (a follow-up that also revised items 1, 3 and 6): branch `feature/space-shift-momentum`.
+- Items 9 to 13 (a third pass that also replaces the time shift and changes some numbers in items 4 and 7): branch `feature/improvements-pass-3`.
 
 | # | Request | Status |
 |---|---|---|
@@ -15,6 +16,11 @@ Outcome of the eight items in [Improvements.md](Improvements.md).
 | 6 | Dodge is a fixed time, then auto-pops out | Done, as an energy-based duration (see notes) |
 | 7 | Momentum is preserved through dimension shift, for the player, projectiles and enemies | Done |
 | 8 | Dodge on Space; Shift + direction shifts the space in front of the player | Done |
+| 9 | Every skill costs 1 bar | Done |
+| 10 | Coin shield + Momentum shift + a direction pushes the shield; what it hits takes damage and raises aura | Done |
+| 11 | Time shift becomes a shift into 4D: copies of the hero beside every enemy, blast, hero back where he started | Done, replaces the old time stop |
+| 12 | Enemy attacks have a short wind-up so they can be reacted to | Done (0.25 s floor, see section 12) |
+| 13 | Faster projectiles, with a telegraph animation | Done |
 
 ## 1. Any surface
 
@@ -65,7 +71,7 @@ Replaced with body animation: melee enemies cock a fist back and up, then lunge 
 | Ranged wind-up | 0.70 s | 0.38 s |
 | Ranged move speed | 95 | 150 |
 | Ranged fire interval | 1.7 to 2.4 s | 0.9 to 1.4 s |
-| Enemy bullet speed | 330 | 500 |
+| Enemy bullet speed | 330 | 500 (820 in pass 3, see section 13) |
 | Passive energy regen | 0.1 / s | 0.2 / s |
 | Room-clear delay | 2.2 s | 1.6 s |
 | Enemies per room | room 2: 2 melee + 1 ranged | room 2: 3 melee + 1 ranged |
@@ -119,8 +125,6 @@ The model: **enemies have momentum; the hero does not** (as requested, he is a r
 
 **Speed now matters for damage:** an ejected enemy hitting another does 12 plus 0.025 per unit of speed (capped at 60), and hitting a wall does 8 plus 0.01 per unit (capped at 40). Before, these were fixed at 28 and 14.
 
-Time-stop stored knockback is treated as momentum too: if you shift an enemy while time is stopped, the stored hit goes in with it.
-
 ## 8. Space + Shift: shifting the space ahead
 
 - **Dodge is now Space.** The old key **1** is kept as the second binding. Because Space used to be Time shift, **Time shift moved to 5 and R**.
@@ -134,20 +138,68 @@ Time-stop stored knockback is treated as momentum too: if you shift an enemy whi
 
 Together with section 7 this gives combos such as: kick an enemy so it flies, shift the space ahead while it is moving, and it slides along the wall carrying that momentum before shooting back out into the others at speed.
 
+## 9. Every skill costs one bar
+
+Dimension, Momentum, Size and Force all cost 1 bar now (before: 1, 2, 3 and 4). The Time shift still runs off the ult gauge.
+
+- The costs are the four constants in `src/game/consts.go`. With a one-bar price the energy meter no longer says which power sits at which cost, so the HUD labels now sit under the first four bars in key order (Spc, 2, 3, 4) and light up when you have a bar to spend.
+- A refused cast no longer reports "NEED n BARS"; it says "NO ENERGY".
+- Energy refills the same way as before, so with cheaper powers the bar is the pace-setter. If the game turns out too easy to spam, the refill amounts in the `gain` calls and the passive 0.2 per second in `Hero.Update` are the dials.
+
+## 10. Coin shield + Momentum shift
+
+Raise the coin shield (Size, key 3), then hold a direction and press Momentum (key 2): **the shield is pushed that way.**
+
+- It leaves at 780 units/s and slows by friction (640 units/s squared), so a push travels roughly 450 units. It stops dead against the room's edge.
+- Every enemy it runs into takes damage that grows with its speed (10 + 0.035 per unit of speed, capped at 45), is knocked along the shield's travel, stunned, and scores **50 aura** with the combo multiplier ("SHIELD +n"). It also refills a little energy and ult. Each enemy is hit once per push.
+- Pushing resets the shield's lifetime to at least 2.5 s so it lasts for the trip. It still blocks enemy bullets while it slides.
+- Momentum with **no direction held**, or with **no shield out**, is the usual Momentum shift (incoming shots stall, thrown items turn lethal). With a shield out and a direction held, the push **replaces** the usual effect, so the two do not both fire. It is a single `if` in `Hero.Update` if you want both.
+
+## 11. Time shift is now a shift into 4D
+
+The old Time shift froze time for 4 s and made powers free. It is replaced. When the ult gauge is full, press **5** (or R):
+
+1. Time stops (1.5 s) and the hero leaves the room. **A copy of him appears beside every enemy at the same moment**, each tied back to the spot he really stands on by a line of light.
+2. While the world is frozen the copies kick and punch their enemies over and over. The hero's own keys do nothing; nothing in the room moves.
+3. Time resumes. The copies vanish, **the hero is standing exactly where he began**, and every enemy is hit for 34, knocked 780 units/s away from him and thrown up 300, scoring aura per enemy ("BLAST"). A blasted enemy that lands hard takes fall damage as well.
+
+- It needs a full gauge and at least one enemy in the room; with no target the gauge is not spent ("NO TARGETS").
+- Cast from inside a surface, the hero is put back in the room first, without the usual chain strike.
+- Enemies that are shifted into a wall at that moment are untouchable and left out.
+- The old free-powers time stop and its "stored knockback" are gone, and the code that supported them was removed.
+- The blast is strong: in the early rooms it kills everything, which feels right for an ult. The numbers are in `src/game/powers.go` (`blitzDamage`, `blitzKnock`, `blitzLift`).
+
+## 12. Wind-ups
+
+Enemy attacks already had a wind-up, but it was short and easy to miss. What changed:
+
+- **A hard floor:** no attack can land sooner than 0.25 s after its wind-up begins (`minWindup`). The tuned wind-ups are 0.30 s (melee) and 0.36 s (ranged) and cannot be set below the floor. Tests measure it from the simulation.
+- **Clearer animation:** melee enemies rear back with a fist raised high and swell slightly; both kinds pulse pale for a moment as the wind-up starts, and a short rising blip plays (a new sound, so it can be heard as well as seen).
+- **The swing has a direction:** a melee hit now only connects if the hero is in front of the swing (within about 70 degrees of where the enemy aimed at the start). Stepping to the side makes it whiff. Before, any hero within reach was hit, even one that had slipped behind.
+- **No pile-on:** at most two melee enemies and two ranged enemies can be mid-attack at the same moment, so a crowd takes turns instead of all swinging on one frame.
+
+## 13. Faster projectiles, with a telegraph
+
+- Enemy bullets go from 500 to **820** units/s, and the hero's thrown items from 620 to **780**.
+- **Telegraph, by animation only (no lines or danger marks):** the shooter raises the pistol and two-hands it onto you, a glow grows at the muzzle through the wind-up, and it turns **white when the aim locks**.
+- **The aim locks 0.12 s before the shot.** Up to then the enemy tracks you; after that it fires at where you were. Sidestepping or dodging in the last moments makes the bullet miss, and the white flash is the signal to do it. Without the lock, a fast bullet aimed at your current position would have been all but impossible to avoid.
+
 ## Notes and assumptions
 
 - **Item 6 is open to two readings.** I read it as a complaint (the dodge ends on its own timer and you cannot stay), and made the duration resource-driven with manual early exit. If you instead want a short fixed dodge of 0.5 to 1 s, set `phaseDrain` very high or tell me and I will switch it.
 - **Item 3 says "abilities" but only names dodge.** Only dodge has a space-shift version. The other four powers behave as before (momentum acts on enemy shots, size and force act on enemies).
 - **Existing settings:** if you already have a `settings.json` from before this change, its saved keys override the new defaults (Space is still Time shift there). Use "Reset to defaults" in Settings, or delete `%APPDATA%\GameOff2026\settings.json`.
 - **Front plane:** I added it so S has somewhere to go once E became the floor. It is invisible apart from its glow. If you would rather S did something else, it is a single case in `heldSurface`.
+- **Items 9 to 13 were not in the original discussion**, so some choices are mine: the shield push replacing the usual Momentum effect (item 10), the 1.5 s duration and 34 damage of the 4D blast (item 11), and the aim lock, the two-attacker cap and the melee arc (items 12 and 13). Each is a single constant or condition.
 - **Hero momentum:** none, by request. If a little acceleration is wanted later it only touches `Hero.Update`.
-- Not done: music, and tuning by feel. All numbers are first guesses.
+- Not done: music, and tuning by feel. All numbers are first guesses, and the faster combat in particular needs a real play-through.
 
 ## How this was checked
 
 - `go test ./...` passes: simulation tests (surface choice for every key combination, the hero never leaving its plane on any of the six surfaces, climbing, energy-limited stay, the shift cone and its direction mapping, projectiles and enemies keeping their along-surface momentum, projectile speed conserved, faster ejections hitting harder, enemy acceleration and deceleration, the hero stopping instantly, Shift locking the facing, checkpoint retry, sound events, hit-stop input buffering) and app tests (rebinding, settings and save round-trips, damaged files, every sound has an audible clip).
-- Screenshots were taken from scripted runs for the menus, every surface including the front, the shift cone grabbing enemies and bullets together, enemies sliding along the wall, and the ejected enemies slamming into the others.
+- Pass 3 tests: every power costs exactly one bar and is refused below it; the shield push (direction, damage scales with speed, once per enemy per push, stops at the wall, fallbacks without a shield or a direction); the 4D shift (a copy beside every enemy, hero frozen in place and back at his origin, enemies frozen until the end then blasted away, needs a target and a full gauge, works from inside a surface, skips shifted enemies); the wind-up floor for melee and ranged, sidestepping a swing, the two-attacker cap, bullet speed, the aim lock, and the tell sound. I also broke the arc, the cap and the aim lock on purpose to confirm the tests catch it.
+- Screenshots were taken from scripted runs for the 4D shift (copies and threads, then the aftermath), the shield being pushed into an enemy and the wind-up poses, as well as the menus, every surface including the front, the shift cone grabbing enemies and bullets together, enemies sliding along the wall, and the ejected enemies slamming into the others.
 - The real build was launched and ran for several seconds with audio and storage enabled without crashing.
 - **Not verified by a person:** how the sounds actually sound, live key capture in the rebind screen, and how the new momentum feels in play (acceleration, deceleration and boost numbers are first guesses). Worth a manual try.
 
-*Prepared with Claude Code (Claude Sonnet 5.5), 2026-11-04.*
+*Prepared with Claude Code (Claude Sonnet 5.5): items 1 to 8 on 2026-11-04, items 9 to 13 on 2026-11-07.*

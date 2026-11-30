@@ -22,6 +22,7 @@ const (
 	SndKill
 	SndDodge
 	SndBlock
+	SndTell
 	SndUIMove
 	SndUISelect
 	SndUIBack

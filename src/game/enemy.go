@@ -21,9 +21,17 @@ const (
 )
 
 const (
-	meleeWindup  = 0.32
+	// Every attack is announced by body animation first. No attack lands sooner
+	// than minWindup after it starts, so a player can always react to it.
+	minWindup    = 0.25
+	meleeWindup  = 0.30
 	meleeStrike  = 0.10
-	rangedWindup = 0.38
+	rangedWindup = 0.36
+	aimLockTime  = 0.12 // a ranged enemy stops tracking the hero this long before firing
+
+	// At most this many enemies of one kind attack at the same moment.
+	maxAttackers = 2
+	meleeArc     = 0.35 // a swing only connects if the hero is within this dot of the swing direction
 
 	// Enemies have momentum: the AI asks for a velocity and they ramp toward it.
 	// Knockback and lunges are just velocity, and bleed off at the deceleration.
@@ -54,7 +62,8 @@ type Enemy struct {
 	want   Vec3 // velocity the AI is asking for this frame (flat)
 
 	stun, bound, flash, fireVis float64
-	stored                      Vec3 // knockback received while time was stopped
+	tell                        float64 // brief body pulse as a wind-up begins
+	aim                         Vec3    // where a ranged enemy is aiming; locks shortly before it fires
 	airborne                    bool
 	dead                        bool
 	shovedBy                    *Shield
@@ -120,6 +129,7 @@ func (e *Enemy) Update(w *World, dt float64) {
 	e.fireVis = max(0, e.fireVis-dt)
 	e.stun = max(0, e.stun-dt)
 	e.bound = max(0, e.bound-dt)
+	e.tell = max(0, e.tell-dt)
 	if e.inWall() {
 		e.updateInWall(w, dt)
 		return
@@ -205,12 +215,6 @@ func (e *Enemy) physics(w *World, dt float64) {
 	}
 }
 
-// flushStored releases knockback saved up while time was stopped.
-func (e *Enemy) flushStored() {
-	e.Vel = e.Vel.Add(e.stored)
-	e.stored = Vec3{}
-}
-
 // walk asks the physics for a flat velocity this frame; it does not move the body.
 func (e *Enemy) walk(dir Vec3, speed, dt float64) {
 	e.want = e.want.Add(dir.Scale(speed))
@@ -222,8 +226,7 @@ func (e *Enemy) walk(dir Vec3, speed, dt float64) {
 // the surface is remembered and comes back out on release.
 func (e *Enemy) enterSurface(w *World, s Surface) {
 	n := s.Normal()
-	v := e.Vel.Add(e.stored) // pending time-stop knockback is momentum too
-	e.stored = Vec3{}
+	v := e.Vel
 	e.inNormal = max(0, -v.Dot(n))
 	e.inVel = v.Sub(n.Scale(v.Dot(n)))
 
@@ -372,8 +375,10 @@ func (e *Enemy) meleeAI(w *World, dt float64) {
 		if dist > e.Radius+h.Radius+30 {
 			e.walk(dir, 175, dt)
 		}
-		if dist <= 125 && e.cd <= 0 {
-			e.state, e.timer, e.atkDir = stWindup, meleeWindup, dir
+		if dist <= 125 && e.cd <= 0 && w.attackers(Melee) < maxAttackers {
+			e.state, e.timer, e.atkDir = stWindup, max(minWindup, meleeWindup), dir
+			e.tell = 0.12
+			w.sound(SndTell)
 		}
 	case stWindup:
 		e.timer -= dt
@@ -383,7 +388,9 @@ func (e *Enemy) meleeAI(w *World, dt float64) {
 			e.Vel.X, e.Vel.Y = e.atkDir.X*360, e.atkDir.Y*360
 			lunged := e.Pos.Add(e.atkDir.Scale(34))
 			reach := e.Radius + h.Radius + 46
-			if h.Pos.Sub(lunged).FlatLen() < reach && math.Abs(h.Pos.Z-e.Pos.Z) < 90 {
+			// The swing has a direction: sidestepping it makes the enemy whiff.
+			inArc := dir.X*e.atkDir.X+dir.Y*e.atkDir.Y > meleeArc
+			if inArc && h.Pos.Sub(lunged).FlatLen() < reach && math.Abs(h.Pos.Z-e.Pos.Z) < 90 {
 				if h.Phased {
 					w.dodged(h.Pos)
 				} else {
@@ -417,16 +424,24 @@ func (e *Enemy) rangedAI(w *World, dt float64) {
 		default:
 			e.walk(Vec3{-dir.Y * e.strafe, dir.X * e.strafe, 0}, 100, dt)
 		}
-		if e.cd <= 0 && dist < 580 {
-			e.state, e.timer = stWindup, rangedWindup
+		if e.cd <= 0 && dist < 580 && w.attackers(Ranged) < maxAttackers {
+			e.state, e.timer = stWindup, max(minWindup, rangedWindup)
+			e.tell = 0.12
+			e.aim = h.Center()
+			w.sound(SndTell)
 		}
 	case stWindup:
 		e.atkDir = dir
 		e.timer -= dt
+		// Track the hero until just before the shot, then commit: a sidestep or
+		// a dodge in the last moments makes the bullet miss.
+		if e.timer > aimLockTime {
+			e.aim = h.Center()
+		}
 		if e.timer <= 0 {
 			from := e.Pos.Add(Vec3{0, 0, e.Height * 0.65})
-			aim := Vec3{h.Pos.X, h.Pos.Y, h.Pos.Z + h.Height*0.5}.Sub(from).Norm()
-			w.Projs = append(w.Projs, newBullet(from, aim, 500, 7))
+			aim := e.aim.Sub(from).Norm()
+			w.Projs = append(w.Projs, newBullet(from, aim, BulletSpeed, 7))
 			e.fireVis = 0.1
 			w.sound(SndShoot)
 			e.state, e.cd = stChase, 0.9+rand.Float64()*0.5

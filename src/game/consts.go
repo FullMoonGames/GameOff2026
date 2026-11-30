@@ -31,9 +31,16 @@ const (
 // Energy bars each shift costs. Time shift runs off the ult gauge instead.
 const (
 	CostDimension = 1
-	CostMomentum  = 2
-	CostSize      = 3
-	CostForce     = 4
+	CostMomentum  = 1
+	CostSize      = 1
+	CostForce     = 1
+)
+
+// Projectile speeds. Enemy shots are fast, so the shooter's wind-up animation
+// is what gives the player time to react.
+const (
+	BulletSpeed = 820.0
+	ThrowSpeed  = 780.0
 )
 
 // Catppuccin Mocha-ish palette to match the clear colour used in the prototype.
