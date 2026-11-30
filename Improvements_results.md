@@ -1,6 +1,6 @@
 # Improvements: results
 
-Outcome of the twenty-five items in [Improvements.md](Improvements.md).
+Outcome of the thirty-one items in [Improvements.md](Improvements.md).
 
 - Items 1 to 6: branch `feature/improvements-pass-1` (PR #4).
 - Items 7 and 8 (a follow-up that also revised items 1, 3 and 6): branch `feature/space-shift-momentum`.
@@ -8,6 +8,7 @@ Outcome of the twenty-five items in [Improvements.md](Improvements.md).
 - Items 14 to 17 (a fourth pass that also reworks the coin from item 10 and the cone from item 8): branch `feature/improvements-pass-4`. The request wrote these as 1 to 4; they are numbered 14 to 17 here.
 - Items 18 and 19 (a fifth pass: the old Force shift is replaced by the gravity shift, and Momentum is retuned and gets a Shift pull): branch `feature/improvements-pass-5`.
 - Items 20 to 25 (a sixth pass: gravity bends projectiles, locked rooms with a key-holding elite, elite kinds and moves, one balance file, a stronger gravity shift): branch `feature/improvements-pass-6`.
+- Items 26 to 31 (a seventh pass: less elite health, power synergies, dodge recognition, Momentum feeding the ult, the aura meter, the dash): branch `feature/improvements-pass-7`. Item 29 was written as "omentum" and is read as Momentum.
 
 | # | Request | Status |
 |---|---|---|
@@ -36,6 +37,12 @@ Outcome of the twenty-five items in [Improvements.md](Improvements.md).
 | 23 | Fewer enemies plus an elite; elites dodge, block, dodge-attack, jump-attack, shoot and fire missiles, all on cooldowns | Done (see section 23) |
 | 24 | Every number in one industry-standard config file | Done: `balance.toml` (see section 24) |
 | 25 | A stronger gravity shift | Done (see section 25) |
+| 26 | Elite health lower | Done, about 30% less (see section 26) |
+| 27 | Powers synergize; not only 2 and 3 do decent damage | Done as damage multipliers between powers plus stronger numbers (see section 27) |
+| 28 | Dodging with ability 1 is not recognised | Done: attacks aimed at the spot he left count (see section 28) |
+| 29 | Momentum shift should fill the ult | Done (see section 29) |
+| 30 | An aura meter that speeds up energy and ult, and falls when hit or without combos | Done (see section 30) |
+| 31 | A small lunge for mobility, no invulnerability | Done: the dash (see section 31) |
 
 ## 1. Any surface
 
@@ -320,6 +327,41 @@ All three can dodge and block (section 23). Their health scales by 8% per room l
 
 Bodies are dragged in faster, crash harder (the crash damage is speed-based), stay caught longer, and the middle of a black hole now hurts. The field is still a pocket of the room (a bit over a fifth of its width), not the whole of it. All of these are in `[powers.gravity]` in the balance file.
 
+## 26. Elites have less health
+
+Duelist 170 to 120, Rocketeer 150 to 105, Gunner 120 to 85 (about 30% less). In `[elites.*]` in the balance file.
+
+## 27. The powers feed each other
+
+The request says only Size and Momentum do decent damage. Rather than only raising numbers, the powers now **synergize**:
+
+- A direct hit by the hero (a kick, a thrown item, the chain strike out of a surface) does more to an enemy another power already has hold of: **x1.5 if it is bound** (Size's tissue), **x1.4 if it is caught in a gravity field**, **x1.3 if it was sent flying** (Momentum or a gravity boost). They stack up to x2.5, and a "x1.5" style label shows on the hit. Crashes, reflected shots and the field's own damage are not multiplied.
+- **Leaving a dimension shift charges the hero** for 3 s: every kick and throw does x1.6.
+- The weaker powers also hit harder on their own: the chain strike out of a surface 26 to 42, the 4D blast 34 to 46, a black hole's core crush 18 to 30 per second.
+- Together this gives routes like: tissue then kick, a black hole then a kick on what it caught (or Momentum to boost it), Space then a charged kick combo, Momentum then a kick on the thrown enemy.
+- All the multipliers are in `[synergy]` and `[powers.dimension]`.
+
+## 28. Dodging with the dimension shift is recognised
+
+Before, an attack only counted as a dodge if it landed on the hero's position inside the wall. An enemy that was already swinging at him when he pressed Space simply whiffed (the hero was no longer there) and got no credit. Now, for 0.5 s after he shifts (`dodge_window`), attacks are also checked against **the spot he left**, and one that would have hit it counts as a dodge: "DODGE" label, aura, energy and ult. It applies to melee swings, elite slashes, the jump shockwave, bullets and missiles. After the window an attack on the empty spot is not a dodge, so it cannot be farmed by sitting in a wall.
+
+## 29. Momentum fills the ult gauge
+
+Each enemy thrown, pulled in or boosted gives **6 ult** (`ult_gain_per_target`), each bullet turned around 3. Enemies thrown by Momentum that crash also give a little energy (0.25) and 5 ult. The aura meter (section 30) multiplies these gains. The 4D shift still stops the ult gauge from charging.
+
+## 30. The aura meter
+
+- A new **aura meter** (0 to 100, the "AU" bar under the ult gauge) fills as aura points are scored (0.35 per point, so combos and dodges fill it). **It drains at 12 per second whenever no combo is running, and loses 40 when the hero is hit.**
+- A fuller meter speeds everything up: energy regeneration is multiplied by up to **x3** (`regen_bonus` 2.0), energy and ult gained from fighting by up to **x1.75** (`gain_bonus` 0.75), and the ult gauge trickles in at up to **2.5 per second** (nothing at an empty meter). The HUD shows the current regeneration multiplier under the bar.
+- The running total of aura points is still kept as the score and is now labelled **SCORE** in the HUD, so that "aura" means the meter. Say if you wanted it the other way round.
+- All in `[aura]`.
+
+## 31. The dash
+
+- **C** (or Left Ctrl, rebindable as "Dash (lunge)") is a quick lunge of **190 units in 0.13 s** in the held direction, or the way the hero faces if nothing is held. 0.6 s cooldown, **no energy cost and no invulnerability**, so it is for getting into range of the short powers and repositioning, not for avoiding hits (Space is still the dodge). It cannot be used inside a surface, stays inside the room, and enemies are shoved aside rather than blocking it. A short streak shows where he went.
+- A kick right after a dash lands on something that was out of reach before (tested).
+- Numbers in `[hero.dash]`. The HUD hint line shows the key; the script action is `dash`.
+
 ## Notes and assumptions
 
 - **Item 6 is open to two readings.** I read it as a complaint (the dodge ends on its own timer and you cannot stay), and made the duration resource-driven with manual early exit. If you instead want a short fixed dodge of 0.5 to 1 s, set `phaseDrain` very high or tell me and I will switch it.
@@ -329,6 +371,7 @@ Bodies are dragged in faster, crash harder (the crash damage is speed-based), st
 - **Items 14 to 17:** item 14 is my reading (see section 14). In item 17 I chose the reach, the throw speed, the crash damage numbers and the default direction for the coin (away from the hero); "opposite to where they face" for an enemy is away from the hero because enemies face him. The old Momentum behaviour (stalling and dropping bullets) and the code behind it were removed.
 - **Items 18 and 19:** the request leaves several numbers open, so these are my choices: the 170 unit field, 180 unit throw, 3.4 s life, the force curve and its 3200 peak, the 2.2 times boost, the 210 unit Momentum reach, the 1250 units/s throw and the 44 unit pull stop. The ball is aimed by the held direction (the same way the coin is) and not auto-aimed at enemies. Pulling leaves enemy bullets alone (see section 19). The old Force shift is removed outright; nothing of the room-wide gravity flip is left.
 - **Items 20 to 25:** the numbers are my choices (missile speed, turn rate and count, the elite health and damage values, the 4x projectile pull, the new gravity numbers); all are in the balance file now. Rooms are a chain, not a map (section 21). Elites are 3 kinds in a fixed order by room, not random. The old room-clear behaviour (automatic next room after 1.6 s) is gone: the door is the only way on.
+- **Items 26 to 31:** the design is mine where the request is open: the synergy multipliers and which statuses count, what "not recognising dodging" means (section 28, my reading), the aura meter's numbers and that it is separate from the score (now labelled SCORE), the dash's distance and cooldown and its default key C. All are in the balance file.
 - **Items 9 to 13 were not in the original discussion**, so some choices are mine: the 1.5 s duration and 34 damage of the 4D blast (item 11), and the aim lock, the two-attacker cap and the melee arc (items 12 and 13). Each is a single constant or condition.
 - **Hero momentum:** none, by request. If a little acceleration is wanted later it only touches `Hero.Update`.
 - Not done: music, and tuning by feel. All numbers are first guesses, and the faster combat in particular needs a real play-through.
@@ -340,8 +383,9 @@ Bodies are dragged in faster, crash harder (the crash damage is speed-based), st
 - Pass 4 tests: the small cone (close things grabbed, far, wide and behind things not, far bullets ignored); Momentum throwing enemies away and decelerating, no damage without a crash, wall crashes scaling with speed, enemy-into-enemy crashes hurting both and chaining, a thrown enemy smashing into the coin and not passing it, reach limits, an attack being cancelled, bullets reflected back onto their shooter; the coin's facing for every key, its hit area following its shape (face, edge, lying down), blocking only through the face, standing coins acting as walls, and keeping their facing while sliding. I broke the crash rule and the cone size on purpose to confirm the tests catch them.
 - Pass 5 tests: the ball's flight (a bit forward, in the held direction, then opens and closes), Shift making a white hole, a black hole dragging enemies to the centre and a white hole pushing them out, force rising toward the centre, the field being small and leaving outside enemies and the hero alone, the old ceiling lift being gone, bullets swallowed or turned away, the coin dragged, enemies crashing into each other and into the wall, Momentum multiplying what is in the field and flinging a resting body, bodies outside the field being left alone, the shorter reach and stronger throw, faster reflected bullets, and the Shift pull (enemies stop in front of the hero stunned and unhurt, from any direction, far ones and bullets untouched, the coin pulled in, pulled enemies crashing). I broke the force falloff, the field boost, the pull and the bullet swallowing on purpose to confirm each is caught. Two older tests were adjusted to the new numbers (the throw is long enough to reach the far wall now, so that test stands near the left wall).
 - Pass 6 tests: the balance file (the shipped one parses; no field is left at zero; a mistyped key, a missing key, a negative number, a zero health, a wrong schema, a chance above 1, a wind-up below the floor, an unknown elite, a move without its table and the reverse, a power costing more than the bar, and broken TOML are each rejected with a message naming the problem; all problems are reported together; a file on disk overrides the built-in one; changing a number changes the game); bullets, thrown items and missiles bent toward a black hole or away from a white one, and not at all beyond the edge, a bullet aimed at a white hole turned back; one elite per room holding the key, few enemies, the three kinds in order; the room staying locked until the elite falls and the key is taken, the key alone not being enough, the door leading on with a heal and a moment of grace, a hero inside a wall unable to use it, the key drifting to the hero and a far key staying put; every elite fighting 1800 frames of mixed input without breaking; every move being announced before it lands, the missile barrage count, fan, speed and cooldown, missiles flying straight until armed, turning at their limited rate, reaching a still hero, being dodged by a dimension shift, stopped by the coin and sent back by Momentum; the slash hitting after its wind-up and missing a sidestep or a hero in a wall; the dodge attack (crouch in place, untouchable dash, second warning, damage); the jump (long crouch, no dodge or block or stun, the leap height, the shockwave radius, open while recovering); blocking taking a quarter of the damage, a kicked elite guarding, a dodge making it untouchable and then not, an elite dodging a thrown item that would hit and not dodging over and over; elites being heavy; the gunner's burst; the key dropping where the elite fell and ordinary enemies dropping none; the stronger gravity and the core crush. I broke the projectile pull, the dodge immunity, the door's key rule and the wind-up floor on purpose to confirm each is caught. One older test was removed (automatic room advance) and a few gravity tests were adjusted to the new field size.
+- Pass 7 tests: the elite health cut; each synergy multiplier alone and stacked with the cap, thrown items getting it, crashes not; the post-shift charge and its expiry; the stronger chain, blast and crush numbers; a black hole setting up a kick; shifting just before a melee swing, a bullet and an elite slash counting as dodges, and an attack on the empty spot long after the shift not counting; Momentum filling the ult for a throw, a pull, several targets and a reflected bullet, and nothing for an empty reach; crashes feeding the hero; the aura meter filling, holding during a combo, draining without one, losing 40 when hit, capping, and multiplying regeneration, gains and the ult trickle (and giving none at zero); the dash covering its distance in the time, following the held or facing direction, the cooldown, costing nothing, giving no invulnerability, bringing a kick into range, staying in the room, refused inside a surface, and being kept through hit-stop. I broke the dodge window, the meter's decay and the synergy multiplier on purpose to confirm each is caught.
 - Screenshots were taken from scripted runs for the gravity ball in flight, a black hole and a white hole, as well as the 4D shift (copies and threads, then the aftermath), the shield being pushed into an enemy and the wind-up poses, as well as the menus, every surface including the front, the shift cone grabbing enemies and bullets together, enemies sliding along the wall, and the ejected enemies slamming into the others.
 - The real build was launched and ran for several seconds with audio and storage enabled without crashing.
 - **Not verified by a person:** how the sounds actually sound, live key capture in the rebind screen, and how the new momentum feels in play (acceleration, deceleration and boost numbers are first guesses). Worth a manual try.
 
-*Prepared with Claude Code (Claude Sonnet 5.5): items 1 to 8 on 2026-11-04, items 9 to 13 on 2026-11-07, items 14 to 17 on 2026-11-08, items 18 and 19 on 2026-11-09, items 20 to 25 on 2026-11-11.*
+*Prepared with Claude Code (Claude Sonnet 5.5): items 1 to 8 on 2026-11-04, items 9 to 13 on 2026-11-07, items 14 to 17 on 2026-11-08, items 18 and 19 on 2026-11-09, items 20 to 25 on 2026-11-11, items 26 to 31 on 2026-11-14.*

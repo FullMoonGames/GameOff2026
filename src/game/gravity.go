@@ -191,6 +191,7 @@ func (g *GravBall) emit(w *World) {
 // carries is multiplied, and a body at rest in the middle is flung out of it.
 // It is a thrown body from then on, so only crashes hurt it (and what it hits).
 func (e *Enemy) boost(w *World, g *GravBall, from Vec3) {
+	w.gain(0, bal.Powers.Momentum.UltPerTarget)
 	sp := e.Vel.FlatLen()
 	dir := e.Vel.FlatNorm()
 	if sp < 150 {

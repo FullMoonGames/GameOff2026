@@ -39,6 +39,7 @@ These are the defaults. Every action can be rebound in Settings (two keys per ac
 | WASD / arrow keys | Move. While in a surface you slide inside it only (see below) |
 | J (or Z) | Kick. Chain three for a launching finisher |
 | K (or X) | Throw a pen, coin or tissue (auto-aimed at the nearest enemy) |
+| C (or Left Ctrl) | Dash: a short lunge in the held direction (or the way you face). No cost, no invulnerability, 0.6 s cooldown |
 | Space (or 1) | Dimension shift (1 bar), the dodge. Press again to leave early |
 | Hold Shift + Space | Dimension shift **the space in front of you** instead of yourself (enemies and projectiles) |
 | 2 | Momentum shift (1 bar): throws nearby enemies and bullets away and the coin shield too. Hold a direction to throw the coin that way. **Hold Shift to pull enemies and the coin to you instead** |
@@ -68,7 +69,10 @@ A playable vertical slice of the finalized idea below.
 
 - **2.5D view:** the room is a real 3D box (X across, Y deep, Z up) drawn through a cheap perspective, with shadows and depth sorting. Whichever surface a body is pressed into lights up.
 - **Hero:** animated kick combo and throws, 100 HP, 5 energy bars and an ult gauge.
-- **Energy:** refills on hits, dodges, blocks and slowly over time. Every power costs 1 bar. The ult gauge fills the same way, but not during the 4D shift.
+- **Energy:** refills on hits, dodges, blocks and slowly over time. Every power costs 1 bar. The ult gauge fills the same way (Momentum throws and pulls fill it too), but not during the 4D shift.
+- **Aura meter:** a bar that fills as you score (combos, dodges, crashes), speeds up energy regeneration (up to x3), energy and ult gains (up to x1.75) and trickles in ult, and **drains when you are hit or stop comboing**. The running points total is the SCORE.
+- **Dash (C):** a short lunge (190 units, 0.6 s cooldown, no cost, no invulnerability) in the held direction, for repositioning into range of the short powers.
+- **Synergy:** kicks, throws and the chain strike do more to enemies another power has hold of: bound by tissue x1.5, caught in a gravity field x1.4, sent flying x1.3 (stacking to x2.5), and for 3 s after leaving a dimension shift everything is charged x1.6.
 - **Shifts**
   - *Dimension (Space):* press into any of the six surfaces (left, right, back, front, ceiling, floor). You become a flat silhouette that can only slide inside that surface, cannot be hit, and counts attacks that would have landed as dodges. There is no fixed timer: you stay at least 0.5 s, are drained 0.35 bars per second, and pop out when you run dry or press Space again. Leaving chain-strikes the nearest enemy.
   - *Dimension on the space ahead (Shift + Space + direction):* every enemy and projectile in a small cone close in front of you (about a kick's reach) is pressed into the chosen surface. **Momentum is preserved**: each keeps the velocity it had along the surface and slides across it, and the speed it had into the surface comes back out when it is released. Enemies then fire out toward the other enemies with a boost on top, dealing damage that grows with their speed and scoring multiple aura per hit. Projectiles re-emerge on their original trajectory.

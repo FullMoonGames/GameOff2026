@@ -127,9 +127,12 @@ func (w *World) castMomentum(dir Vec3, pull bool) {
 			if sp := p.Vel.Len(); sp > bal.Powers.Gravity.BoostMax {
 				p.Vel = p.Vel.Scale(bal.Powers.Gravity.BoostMax / sp)
 			}
-			p.reflect()
+			if p.reflect() {
+				w.gain(0, bal.Powers.Momentum.UltPerBullet)
+			}
 			w.burst(p.Pos, 6, colMauve, 200, 2)
 		} else if !pull && p.Pos.Sub(h.Pos).FlatLen() <= bal.Powers.Momentum.Range && p.reflect() {
+			w.gain(0, bal.Powers.Momentum.UltPerBullet)
 			w.burst(p.Pos, 6, colTeal, 200, 2)
 		}
 	}

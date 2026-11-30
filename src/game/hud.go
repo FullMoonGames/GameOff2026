@@ -88,8 +88,15 @@ func (w *World) drawHUD(dst *ebiten.Image, pn *painter) {
 		ebitenutil.DebugPrintAt(dst, "5: 4D SHIFT", int(x0)+24, int(uy)+18)
 	}
 
+	// Aura meter: fills with combos, speeds up energy and ult, falls when hit.
+	ay := uy + 38
+	ebitenutil.DebugPrintAt(dst, "AU", int(x0), int(ay)-2)
+	ac := mix(colPeach, colYellow, w.auraFrac())
+	bar(x0+24, ay, 250, 14, w.auraFrac(), ac)
+	ebitenutil.DebugPrintAt(dst, fmt.Sprintf("x%.1f regen", 1+bal.Aura.RegenBonus*w.auraFrac()), int(x0)+24, int(ay)+18)
+
 	// Score block.
-	ebitenutil.DebugPrintAt(dst, fmt.Sprintf("AURA  %d", w.Aura), ScreenW-200, 20)
+	ebitenutil.DebugPrintAt(dst, fmt.Sprintf("SCORE %d", w.Aura), ScreenW-200, 20)
 	ebitenutil.DebugPrintAt(dst, fmt.Sprintf("ROOM  %d", w.Room), ScreenW-200, 40)
 	if w.Combo > 1 {
 		ebitenutil.DebugPrintAt(dst, fmt.Sprintf("COMBO x%d", w.Combo), ScreenW-200, 60)
@@ -114,6 +121,6 @@ func (w *World) drawHUD(dst *ebiten.Image, pn *painter) {
 		bigText(dst, "ENTER: retry room    ESC: menu", ScreenW/2, 230, 2, colText)
 	}
 	ebitenutil.DebugPrintAt(dst,
-		"Space Dimension (+dir = surface, +Shift = shift space ahead)  2 Momentum (throws; +Shift pulls)  3 Size  4 Gravity (+Shift = anti)  5 4D shift  Esc pause",
+		"Space Dimension (+dir = surface, +Shift = space ahead)  C Dash  2 Momentum (+Shift pulls)  3 Size  4 Gravity (+Shift = anti)  5 4D shift  Esc pause",
 		24, ScreenH-22)
 }

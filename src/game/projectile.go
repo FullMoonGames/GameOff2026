@@ -204,7 +204,11 @@ func (p *Projectile) hitEnemies(w *World) {
 		p.hit[e] = true
 		th := bal.Hero.Throw
 		knock := p.Vel.FlatNorm().Scale(th.KnockBase + p.Damage*th.KnockPerDamage)
-		w.hitEnemy(e, p.Damage, knock, th.Stun)
+		if p.Reflected {
+			w.hitEnemy(e, p.Damage, knock, th.Stun)
+		} else {
+			w.heroHit(e, p.Damage, knock, th.Stun)
+		}
 		if p.Kind == ProjTissue {
 			e.bind(th.TissueBind)
 			w.floatText(e.Pos.Add(Vec3{0, 0, e.Height + 30}), "BOUND", colWhite)
@@ -221,14 +225,15 @@ func (p *Projectile) hitEnemies(w *World) {
 
 func (p *Projectile) hitHero(w *World) {
 	h := w.Hero
-	hit := p.Pos.Sub(h.Pos).FlatLen() < h.Radius+p.Radius && p.Pos.Z > h.Pos.Z-8 && p.Pos.Z < h.Pos.Z+h.Height+8
+	tgt := h.dodgeTarget(p.Pos)
+	hit := p.Pos.Sub(tgt).FlatLen() < h.Radius+p.Radius && p.Pos.Z > tgt.Z-8 && p.Pos.Z < tgt.Z+h.Height+8
 	if !hit {
 		return
 	}
 	if h.Phased {
 		if !p.dodged {
 			p.dodged = true
-			w.dodged(h.Pos)
+			w.dodged(tgt)
 		}
 		return
 	}

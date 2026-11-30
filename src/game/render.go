@@ -381,6 +381,11 @@ func (pn *painter) heroPose(h *Hero) (a, b, foot limb, lean float64) {
 }
 
 func (pn *painter) hero(h *Hero) {
+	if h.dashVis > 0 {
+		k := min(1, h.dashVis/0.2)
+		pn.line(h.dashFrom.Add(Vec3{0, 0, 40}), h.Pos.Add(Vec3{0, 0, 40}), 16*float32(k), alpha(colWhite, 0.18*k))
+		pn.line(h.dashFrom.Add(Vec3{0, 0, 40}), h.Pos.Add(Vec3{0, 0, 40}), 5*float32(k), alpha(colSky, 0.6*k))
+	}
 	w := h.PhaseT
 	pos := h.drawPos()
 	if w >= 0.5 && h.Surf != SurfNone {

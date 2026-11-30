@@ -22,7 +22,7 @@ import (
 //	GAMEOFF_ELITE=rocketeer                       swap the room's elite (duelist, rocketeer, gunner)
 //	GAMEOFF_BALANCE=balance.toml                  load a balance file instead of the built-in one
 //
-// Actions: left right up down kick throw dim mom size force (or grav) time fill
+// Actions: left right up down kick throw dash dim mom size force (or grav) time fill
 // modifier (hold shift) ceil (hold Q) floor (hold E) pause
 // kill (every ordinary enemy) slay (everything, so the elite drops its key)
 // door (stand at the exit) key (stand on the dropped key)
@@ -100,6 +100,8 @@ func debugUpdate(a *App, in *game.Input, ui *uiInput) {
 			in.Size = true
 		case "force", "grav":
 			in.Force = true
+		case "dash":
+			in.Dash = true
 		case "time":
 			in.Time = true
 		case "modifier":

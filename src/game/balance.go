@@ -21,6 +21,8 @@ type Balance struct {
 
 	World       WorldCfg       `toml:"world"`
 	Scoring     ScoringCfg     `toml:"scoring"`
+	Aura        AuraCfg        `toml:"aura"`
+	Synergy     SynergyCfg     `toml:"synergy"`
 	Hero        HeroCfg        `toml:"hero"`
 	Powers      PowersCfg      `toml:"powers"`
 	Enemies     EnemiesCfg     `toml:"enemies"`
@@ -53,6 +55,29 @@ type ScoringCfg struct {
 	BlastAura      float64 `toml:"blast_aura"`
 }
 
+type AuraCfg struct {
+	Max            float64 `toml:"max"`
+	PerPoint       float64 `toml:"per_point"`
+	DecayPerSecond float64 `toml:"decay_per_second"`
+	HitLoss        float64 `toml:"hit_loss"`
+	RegenBonus     float64 `toml:"regen_bonus"`
+	GainBonus      float64 `toml:"gain_bonus"`
+	UltRegenAtFull float64 `toml:"ult_regen_at_full"`
+}
+
+type SynergyCfg struct {
+	BoundMult  float64 `toml:"bound_mult"`
+	CaughtMult float64 `toml:"caught_mult"`
+	ThrownMult float64 `toml:"thrown_mult"`
+	MaxMult    float64 `toml:"max_mult"`
+}
+
+type DashCfg struct {
+	Distance float64 `toml:"distance"`
+	Duration float64 `toml:"duration"`
+	Cooldown float64 `toml:"cooldown"`
+}
+
 type HeroCfg struct {
 	MaxHP               float64  `toml:"max_hp"`
 	MaxEnergy           float64  `toml:"max_energy"`
@@ -65,6 +90,7 @@ type HeroCfg struct {
 	HurtInvulnerability float64  `toml:"hurt_invulnerability"`
 	HurtKnockback       float64  `toml:"hurt_knockback"`
 	Kick                KickCfg  `toml:"kick"`
+	Dash                DashCfg  `toml:"dash"`
 	Throw               ThrowCfg `toml:"throw"`
 }
 
@@ -123,6 +149,9 @@ type DimensionCfg struct {
 	ChainStun       float64 `toml:"chain_stun"`
 	ChainEnergyGain float64 `toml:"chain_energy_gain"`
 	ChainUltGain    float64 `toml:"chain_ult_gain"`
+	DodgeWindow     float64 `toml:"dodge_window"`
+	ChargeWindow    float64 `toml:"charge_window"`
+	ChargeMult      float64 `toml:"charge_mult"`
 	ShiftRange      float64 `toml:"shift_range"`
 	ShiftNear       float64 `toml:"shift_near" neg:"ok"`
 	ShiftHalfWidth  float64 `toml:"shift_half_width"`
@@ -136,6 +165,8 @@ type MomentumCfg struct {
 	ThrowSpeed     float64 `toml:"throw_speed"`
 	ThrowStun      float64 `toml:"throw_stun"`
 	ThrowLift      float64 `toml:"throw_lift"`
+	UltPerTarget   float64 `toml:"ult_gain_per_target"`
+	UltPerBullet   float64 `toml:"ult_gain_per_bullet"`
 	PullStop       float64 `toml:"pull_stop"`
 	PullMinSpeed   float64 `toml:"pull_min_speed"`
 	ItemWindow     float64 `toml:"item_window"`
@@ -224,6 +255,8 @@ type CommonEnemyCfg struct {
 	CrashEnemyCap    float64 `toml:"crash_enemy_cap"`
 	CrashSelfDamage  float64 `toml:"crash_self_damage"`
 	CrashStun        float64 `toml:"crash_stun"`
+	CrashEnergyGain  float64 `toml:"crash_energy_gain"`
+	CrashUltGain     float64 `toml:"crash_ult_gain"`
 	MinWindup        float64 `toml:"min_windup"`
 	MaxAttackers     int     `toml:"max_attackers"`
 	PhaseBlend       float64 `toml:"phase_blend"`
@@ -581,6 +614,12 @@ func (b *Balance) validate() []string {
 	}
 	h := b.Hero
 	pos("hero.max_hp", h.MaxHP)
+	pos("hero.dash.distance", h.Dash.Distance)
+	pos("hero.dash.duration", h.Dash.Duration)
+	pos("aura.max", b.Aura.Max)
+	if b.Synergy.MaxMult < 1 {
+		bad("synergy.max_mult = %g must be at least 1", b.Synergy.MaxMult)
+	}
 	pos("hero.max_energy", h.MaxEnergy)
 	pos("hero.max_ult", h.MaxUlt)
 	pos("hero.move_speed", h.MoveSpeed)

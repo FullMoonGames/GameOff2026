@@ -14,6 +14,7 @@ type Input struct {
 	Kick, Throw               bool
 	Dimension, Momentum, Size bool
 	Force, Time               bool
+	Dash                      bool // a short lunge, for repositioning
 	Restart                   bool
 }
 
@@ -27,6 +28,7 @@ func (a Input) withEdges(b Input) Input {
 	a.Size = a.Size || b.Size
 	a.Force = a.Force || b.Force
 	a.Time = a.Time || b.Time
+	a.Dash = a.Dash || b.Dash
 	a.Restart = a.Restart || b.Restart
 	return a
 }

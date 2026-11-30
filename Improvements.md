@@ -1,6 +1,6 @@
-> **STATUS: IMPLEMENTED** (all 25 items). Items 1 to 6: `feature/improvements-pass-1`. Items 7 and 8: `feature/space-shift-momentum`. Items 9 to 13: `feature/improvements-pass-3`. Items 14 to 17: `feature/improvements-pass-4`. Items 18 and 19: `feature/improvements-pass-5`. Items 20 to 25: `feature/improvements-pass-6`.
+> **STATUS: IMPLEMENTED** (all 31 items). Items 1 to 6: `feature/improvements-pass-1`. Items 7 and 8: `feature/space-shift-momentum`. Items 9 to 13: `feature/improvements-pass-3`. Items 14 to 17: `feature/improvements-pass-4`. Items 18 and 19: `feature/improvements-pass-5`. Items 20 to 25: `feature/improvements-pass-6`. Items 26 to 31: `feature/improvements-pass-7`.
 > Details, assumptions and test notes are in [Improvements_results.md](Improvements_results.md).
-> _Watermark: reviewed and implemented by Claude Code (Claude Sonnet 5.5), items 1 to 8 on 2026-11-04, items 9 to 13 on 2026-11-07, items 14 to 17 on 2026-11-08, items 18 and 19 on 2026-11-09, items 20 to 25 on 2026-11-11._
+> _Watermark: reviewed and implemented by Claude Code (Claude Sonnet 5.5), items 1 to 8 on 2026-11-04, items 9 to 13 on 2026-11-07, items 14 to 17 on 2026-11-08, items 18 and 19 on 2026-11-09, items 20 to 25 on 2026-11-11, items 26 to 31 on 2026-11-14._
 
 ---
 
@@ -46,5 +46,15 @@ Added in the sixth pass:
 24. Make it so that all the values (HP, cooldowns, damage numbers, every number of every character and enemy) are in a single config style file so that we can easily balance the game later. Make it so that it conforms to industry standards.
 25. Gravity abilities (Skill 4) are too weak. We need to make them stronger than what they are currently.
 
+
+Added in the seventh pass:
+
+26. Elite enemy hp is too high, we need to decrease it a bit.
+27. Our attacks fell down in power too much - Only 3 + 2 is making a decent amount of damage, We need to synergize other abilities as well.
+28. We are not recognizing the concept of dodging with ability 1.
+29. Momentum shift is not adding up to our ability meter, ult.
+30. We need this to happen: Aura meter. Aura meter increases the rate of ability bar replenishment and ult. It falls down if we get hit or not get combos in.
+31. The biggest problem right now is our lack of mobility and reposition. Our abilities have low range but our lack of mobility means it is difficult to quickly chain them. This means, we need to do the following - give an actual small lunge. This is a quick movement skill, similar to bloodborne dash/dodge. But this will not have iframes, and is mainly supposed to be used as a repositioning idea.
+
 ---
-_Items 1 to 8 implemented with Claude Code (Claude Sonnet 5.5) on 2026-11-04, items 9 to 13 on 2026-11-07, items 14 to 17 on 2026-11-08, items 18 and 19 on 2026-11-09, items 20 to 25 on 2026-11-11. See [Improvements_results.md](Improvements_results.md)._
+_Items 1 to 8 implemented with Claude Code (Claude Sonnet 5.5) on 2026-11-04, items 9 to 13 on 2026-11-07, items 14 to 17 on 2026-11-08, items 18 and 19 on 2026-11-09, items 20 to 25 on 2026-11-11, items 26 to 31 on 2026-11-14. See [Improvements_results.md](Improvements_results.md)._

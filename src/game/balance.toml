@@ -42,6 +42,22 @@ block_aura = 20.0          # the coin stopping an enemy shot
 blast_aura = 40.0          # the 4D shift's blast, per enemy
 
 # ---------------------------------------------------------------------------
+[aura]                      # the aura meter: fills with combos, falls when you are hit or stop comboing
+max = 100.0
+per_point = 0.35           # meter gained per aura point scored
+decay_per_second = 12.0    # drains this fast while no combo is running
+hit_loss = 40.0            # lost when the hero is hit
+regen_bonus = 2.0          # energy regeneration is multiplied by 1 + this at a full meter
+gain_bonus = 0.75          # energy and ult gained from fighting are multiplied by 1 + this at a full meter
+ult_regen_at_full = 2.5    # ult gauge per second at a full meter (none with an empty one)
+
+[synergy]                   # direct hits (kick, throw, chain strike) on an enemy already affected by a power
+bound_mult = 1.5           # bound by tissue (Size)
+caught_mult = 1.4          # inside a gravity field
+thrown_mult = 1.3          # sent flying by Momentum or a gravity boost
+max_mult = 2.5
+
+# ---------------------------------------------------------------------------
 [hero]
 max_hp = 100.0
 max_energy = 5.0           # bars; every power costs one bar
@@ -71,6 +87,11 @@ finisher_damage = 20.0
 finisher_knockback = 560.0
 finisher_lift = 240.0
 
+[hero.dash]                # C: a short lunge for repositioning; no invulnerability, no energy
+distance = 190.0
+duration = 0.13
+cooldown = 0.6
+
 [hero.throw]
 cooldown = 0.15
 speed = 780.0
@@ -94,12 +115,15 @@ min_stay = 0.5             # seconds before the energy drain can end the shift
 drain_per_second = 0.35    # bars drained per second while inside
 slide_speed_mult = 1.2     # moving inside a surface, relative to walking
 chain_range = 420.0        # leaving a surface strikes the nearest enemy this close
-chain_damage = 26.0
+chain_damage = 42.0
 chain_knockback = 520.0
 chain_lift = 200.0
 chain_stun = 0.5
 chain_energy_gain = 0.5
 chain_ult_gain = 8.0
+dodge_window = 0.5         # an attack aimed where the hero stood this soon after he shifted counts as dodged
+charge_window = 3.0        # after leaving a surface the hero's kicks and throws are charged this long
+charge_mult = 1.6
 shift_range = 190.0        # Shift+Space: the cone ahead of the hero reaches this far
 shift_near = -30.0         # ... and this far behind his feet
 shift_half_width = 50.0    # cone half width at the hero
@@ -112,6 +136,8 @@ range = 210.0              # enemies and enemy bullets this close are affected
 throw_speed = 1250.0       # speed an enemy is thrown away at
 throw_stun = 1.1
 throw_lift = 120.0
+ult_gain_per_target = 6.0  # ult gauge for each enemy thrown, pulled or boosted
+ult_gain_per_bullet = 3.0  # ... and for each bullet turned around
 pull_stop = 44.0           # a pulled enemy halts this far from the hero's edge
 pull_min_speed = 220.0
 item_window = 3.0          # seconds the hero's thrown items are fast and piercing
@@ -163,13 +189,13 @@ boost = 2.2                # Momentum inside the field multiplies speed by this
 boost_min = 800.0
 boost_max = 1900.0
 core_damage_radius = 45.0   # a black hole also crushes enemies this close to its centre
-core_damage_per_second = 18.0
+core_damage_per_second = 30.0
 
 [powers.time]              # 5: the 4D shift, paid for with a full ult gauge
 duration = 1.5
 appear_time = 0.25
 strike_interval = 0.09
-damage = 34.0
+damage = 46.0
 knockback = 780.0
 lift = 300.0
 stun = 1.2
@@ -191,6 +217,8 @@ crash_enemy_per_speed = 0.04
 crash_enemy_cap = 60.0
 crash_self_damage = 6.0    # the thrown body is hurt a little when it hits another
 crash_stun = 1.0
+crash_energy_gain = 0.25  # the hero gains this when an enemy he threw crashes
+crash_ult_gain = 5.0
 min_windup = 0.25          # no attack lands sooner than this after it starts
 max_attackers = 2          # regular enemies of one kind attacking at once
 phase_blend = 0.25         # sink-in time when pressed into a surface
@@ -309,7 +337,7 @@ key_bob_height = 10.0
 
 [elites.duelist]           # a swordsman: closes in, strikes hard, leaps
 name = "Duelist"
-hp = 170.0
+hp = 120.0
 radius = 22.0
 height = 92.0
 move_speed = 205.0
@@ -360,7 +388,7 @@ cooldown = 7.5
 
 [elites.rocketeer]         # slow, shoulder-mounted missile launcher
 name = "Rocketeer"
-hp = 150.0
+hp = 105.0
 radius = 22.0
 height = 90.0
 move_speed = 135.0
@@ -406,7 +434,7 @@ cooldown = 8.5
 
 [elites.gunner]            # a marksman: bursts of fast bullets from range
 name = "Gunner"
-hp = 120.0
+hp = 85.0
 radius = 19.0
 height = 84.0
 move_speed = 170.0

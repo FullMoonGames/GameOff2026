@@ -468,11 +468,12 @@ func (e *Enemy) eliteSwing(w *World, dmg, reach, arc, lunge float64) {
 	el, h := e.el, w.Hero
 	e.Vel.X, e.Vel.Y = el.dir.X*lunge, el.dir.Y*lunge
 	lunged := e.Pos.Add(el.dir.Scale(34))
-	d := h.Pos.Sub(e.Pos).FlatNorm()
+	tgt := h.dodgeTarget(e.Pos)
+	d := tgt.Sub(e.Pos).FlatNorm()
 	inArc := d.X*el.dir.X+d.Y*el.dir.Y > arc
-	if inArc && h.Pos.Sub(lunged).FlatLen() < e.Radius+h.Radius+reach && math.Abs(h.Pos.Z-e.Pos.Z) < 90 {
+	if inArc && tgt.Sub(lunged).FlatLen() < e.Radius+h.Radius+reach && math.Abs(tgt.Z-e.Pos.Z) < 90 {
 		if h.Phased {
-			w.dodged(h.Pos)
+			w.dodged(tgt)
 		} else {
 			w.damageHero(dmg, lunged)
 		}
@@ -535,9 +536,9 @@ func (e *Enemy) eliteAir(w *World, dt float64) {
 	// The shockwave: it hurts what is standing near the landing and misses a hero
 	// who is inside a surface.
 	h := w.Hero
-	if h.Pos.Sub(e.Pos).FlatLen() <= j.Radius+h.Radius && h.Pos.Z < 60 {
+	if tgt := h.dodgeTarget(e.Pos); tgt.Sub(e.Pos).FlatLen() <= j.Radius+h.Radius && tgt.Z < 60 {
 		if h.Phased {
-			w.dodged(h.Pos)
+			w.dodged(tgt)
 		} else {
 			w.damageHero(j.Damage, e.Pos)
 		}
