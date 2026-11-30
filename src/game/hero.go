@@ -135,14 +135,15 @@ func (h *Hero) Update(w *World, in Input) {
 	}
 	if in.Momentum {
 		if w.spend(CostMomentum) {
-			w.castMomentum(Vec3{X: mx, Y: my}.FlatNorm())
+			w.castMomentum(Vec3{X: mx, Y: my}.FlatNorm(), in.Modifier)
 		}
 	}
 	if in.Size && w.spend(CostSize) {
 		w.castSize(in)
 	}
 	if in.Force && w.spend(CostForce) {
-		w.castForce()
+		// The held direction aims the ball; with none held it flies the way the hero faces.
+		w.castGravity(Vec3{X: mx, Y: my}.FlatNorm(), in.Modifier)
 	}
 	if in.Time {
 		switch {

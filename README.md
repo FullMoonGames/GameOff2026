@@ -41,9 +41,9 @@ These are the defaults. Every action can be rebound in Settings (two keys per ac
 | K (or X) | Throw a pen, coin or tissue (auto-aimed at the nearest enemy) |
 | Space (or 1) | Dimension shift (1 bar), the dodge. Press again to leave early |
 | Hold Shift + Space | Dimension shift **the space in front of you** instead of yourself (enemies and projectiles) |
-| 2 | Momentum shift (1 bar): throws nearby enemies and bullets away and the coin shield too. Hold a direction to throw the coin that way |
+| 2 | Momentum shift (1 bar): throws nearby enemies and bullets away and the coin shield too. Hold a direction to throw the coin that way. **Hold Shift to pull enemies and the coin to you instead** |
 | 3 | Size shift (1 bar). Hold a direction to turn the coin like the dodge surfaces (Q or E lays it flat); with none it faces where you do |
-| 4 | Force shift (1 bar) |
+| 4 | Gravity shift (1 bar): throw a ball ahead (hold a direction to aim it) that opens into a small black hole. **Hold Shift for a white hole** that pushes things away |
 | 5 (or R) | Time shift, a shift into 4D (needs a full ult gauge) |
 | Esc (or P) | Pause |
 | Enter | Retry the room after dying |
@@ -72,16 +72,16 @@ A playable vertical slice of the finalized idea below.
 - **Shifts**
   - *Dimension (Space):* press into any of the six surfaces (left, right, back, front, ceiling, floor). You become a flat silhouette that can only slide inside that surface, cannot be hit, and counts attacks that would have landed as dodges. There is no fixed timer: you stay at least 0.5 s, are drained 0.35 bars per second, and pop out when you run dry or press Space again. Leaving chain-strikes the nearest enemy.
   - *Dimension on the space ahead (Shift + Space + direction):* every enemy and projectile in a small cone close in front of you (about a kick's reach) is pressed into the chosen surface. **Momentum is preserved**: each keeps the velocity it had along the surface and slides across it, and the speed it had into the surface comes back out when it is released. Enemies then fire out toward the other enemies with a boost on top, dealing damage that grows with their speed and scoring multiple aura per hit. Projectiles re-emerge on their original trajectory.
-  - *Momentum:* everything within reach is thrown opposite to the way it faces. Enemies fly away from you and slow down on their own, and **take damage only if they crash** into the wall, another enemy (which is thrown in turn) or the coin. Enemy bullets are thrown back at their shooters. The coin is thrown too (in the direction you hold, or away from you) and slides on far longer than an enemy, hurting what it hits in proportion to its speed. For 3 seconds your own thrown items are also fast, piercing and hit 4x harder.
+  - *Momentum:* everything within a short reach (210 units) is thrown hard, opposite to the way it faces. Enemies fly away from you at 1250 units/s and slow down on their own, and **take damage only if they crash** into the wall, another enemy (which is thrown in turn) or the coin. Enemy bullets are thrown back faster at their shooters for triple damage. The coin is thrown too (in the direction you hold, or away from you) and slides on far longer than an enemy, hurting what it hits in proportion to its speed. **With Shift held it pulls instead:** enemies and the coin are dragged to just in front of you (enemies arrive stunned, and crash into anything in their way); bullets are left alone. For 3 seconds your own thrown items are also fast, piercing and hit 4x harder.
   - *Size:* a coin balloons into a shield with a facing you can read from its shape (face-on, edge-on, or lying flat). It blocks shots through its face, walls enemies off and slams them. Nearby enemies are bound in tissue.
-  - *Force:* gravity inverts for about 3 seconds, pinning enemies to the ceiling. When it ends they drop and take fall damage.
+  - *Gravity:* a ball is thrown a short way ahead and opens into a field 170 units across for about 3.4 seconds. A **black hole** drags enemies, bullets and the coin toward its centre, harder the closer they are (it swallows bullets that reach the core); with Shift it is a **white hole** that shoves them outward. You are never moved. Fast bodies in it crash into each other and into the walls, which is where the damage comes from. **Combo:** a Momentum shift while things are inside the field multiplies the speed they carry (a body at rest is flung out), so they crash much harder.
   - *Time (a shift into 4D):* time stops for 1.5 seconds and a copy of the hero appears beside every enemy at once, pummelling them while the world is frozen. When time resumes the copies vanish, the hero is back exactly where he started, and every enemy is blasted away. Needs a target.
 - **Momentum:** enemies move on velocity with acceleration and deceleration, so knockback carries and fades, and lunges surge forward. The hero has no inertia and stops the instant you let go. Projectiles fly on a constant velocity.
 - **Enemies:** melee and ranged. Attacks are readable from body animation only (cocked fist, raised pistol, muzzle flash, bullet tracers), with no danger circles or laser lines. Clearing a room starts a harder one. Score is "aura", with a combo multiplier.
 - **Pace and fairness:** fast movement, short hit-stop, and button presses made during hit-stop are buffered instead of dropped. Every enemy attack is announced by a wind-up of at least 0.25 s (a raised fist or a charging pistol, with a pulse and a blip as it starts). A swing only hits what is in front of it, a ranged enemy locks its aim 0.12 s before firing, and at most two of each kind attack at once. Enemy bullets are fast (820 units/s), so the wind-up is the cue to dodge.
 - **Sound:** short synthesised effects (no audio files), with volume, mute and fullscreen in Settings. If no working audio device is found, sound turns off and the game still runs.
 
-Not done yet: music, real art and fonts (text uses Ebitengine's debug font), more enemy types and room layouts, and using the other powers (momentum, size, force, time) on a shifted space or terrain. Damage, cost and momentum numbers are untuned first guesses. See [Improvements.md](Improvements.md) for the request list and [Improvements_results.md](Improvements_results.md) for what was done about it.
+Not done yet: music, real art and fonts (text uses Ebitengine's debug font), more enemy types and room layouts, and using the other powers (momentum, size, gravity, time) on a shifted space or terrain. Damage, cost and momentum numbers are untuned first guesses. See [Improvements.md](Improvements.md) for the request list and [Improvements_results.md](Improvements_results.md) for what was done about it.
 
 ### Code layout
 
@@ -96,7 +96,8 @@ Not done yet: music, real art and fonts (text uses Ebitengine's debug font), mor
 | `src/game/world.go` | Simulation state, rooms, checkpoints, damage and energy rules |
 | `src/game/surface.go` | The six surfaces: snapping, in-plane movement, surface choice |
 | `src/game/hero.go`, `enemy.go`, `projectile.go` | Actors. Enemy momentum and the shift entry/exit rules live in `enemy.go` and `projectile.go` |
-| `src/game/powers.go` | The other four shifts and the shield |
+| `src/game/powers.go` | Momentum, Size and the 4D shift, and the shield |
+| `src/game/gravity.go` | The gravity shift: the ball, the black and white hole field, and the Momentum boost |
 | `src/game/render.go`, `hud.go`, `fx.go` | Projection, drawing and limb animation, HUD, particles |
 | `src/game/*_test.go`, `src/app_test.go` | Headless tests for the mechanics, bindings, saves and sounds |
 
@@ -113,7 +114,7 @@ GAMEOFF_MENU=1                               # start at the main menu instead of
 GAMEOFF_ROOM=3                               # start the run at room 3
 ```
 
-Script actions: `left right up down kick throw dim mom size force time fill pause`, the held modifiers `modifier` (Shift), `ceil` (Q) and `floor` (E), and `ui:up ui:down ui:left ui:right ui:select ui:back` for the menus. `fill` maxes energy and the ult gauge.
+Script actions: `left right up down kick throw dim mom size force time fill pause` (`grav` also works for `force`), the held modifiers `modifier` (Shift), `ceil` (Q) and `floor` (E), and `ui:up ui:down ui:left ui:right ui:select ui:back` for the menus. `fill` maxes energy and the ult gauge.
 
 ## Theme
 Theme for the jam is "SHIFT"

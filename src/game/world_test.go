@@ -17,24 +17,6 @@ func step(w *World, n int, in Input) {
 	}
 }
 
-func TestForceShiftLiftsThenSlamsEnemies(t *testing.T) {
-	w, e := arena(Melee)
-	hp := e.HP
-	w.Hero.Energy = MaxEnergy
-	step(w, 1, Input{Force: true})
-	step(w, 100, Input{})
-	if e.Pos.Z < RoomH-e.Height-1 {
-		t.Fatalf("enemy should be pinned to the ceiling, z=%.1f", e.Pos.Z)
-	}
-	step(w, 300, Input{})
-	if e.HP >= hp && !e.dead {
-		t.Fatalf("landing should hurt: hp %.1f -> %.1f", hp, e.HP)
-	}
-	if w.gravDir != 1 {
-		t.Fatal("gravity should be restored")
-	}
-}
-
 // Every shift costs one bar: refused (and not charged) without it.
 func TestEveryPowerCostsOneBar(t *testing.T) {
 	cases := []struct {
@@ -44,7 +26,7 @@ func TestEveryPowerCostsOneBar(t *testing.T) {
 	}{
 		{"momentum", Input{Momentum: true}, func(w *World) bool { return w.Hero.MomentumT > 0 }},
 		{"size", Input{Size: true}, func(w *World) bool { return w.Shield != nil }},
-		{"force", Input{Force: true}, func(w *World) bool { return w.gravDir < 0 }},
+		{"force", Input{Force: true}, func(w *World) bool { return w.Grav != nil }},
 		{"dimension", Input{Dimension: true}, func(w *World) bool { return w.Hero.Phased }},
 	}
 	for _, c := range cases {

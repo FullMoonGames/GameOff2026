@@ -178,16 +178,20 @@ func (p *Projectile) hitHero(w *World) {
 	p.Life = 0
 }
 
-// reflect throws an enemy bullet straight back the way it came, harder, so it
-// can hit the enemies that fired it. Hero items and shifted bullets are left alone.
+// reflectSpeedUp is how much faster a reflected bullet leaves than it arrived.
+const reflectSpeedUp = 1.4
+
+// reflect throws an enemy bullet straight back the way it came, faster and for
+// triple damage, so it can hit the enemies that fired it. Hero items and shifted
+// bullets are left alone.
 func (p *Projectile) reflect() bool {
 	if p.FromHero || p.Life <= 0 || p.inWall() {
 		return false
 	}
-	p.Vel = p.Vel.Scale(-1)
+	p.Vel = p.Vel.Scale(-reflectSpeedUp)
 	p.FromHero, p.Reflected = true, true
 	p.hit = map[*Enemy]bool{}
-	p.Damage *= 2
+	p.Damage *= 3
 	p.Life = max(p.Life, 1.5)
 	return true
 }

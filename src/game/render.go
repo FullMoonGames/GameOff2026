@@ -142,6 +142,9 @@ func (w *World) Draw(dst *ebiten.Image) {
 	if s := w.Shield; s != nil {
 		add(s.Pos.Y+10, func() { pn.shield(s) })
 	}
+	if g := w.Grav; g != nil {
+		add(g.Pos.Y, func() { pn.gravity(g) })
+	}
 	for _, p := range w.Parts {
 		add(p.Pos.Y, func() { pn.particle(p) })
 	}
@@ -155,14 +158,9 @@ func (w *World) Draw(dst *ebiten.Image) {
 }
 
 func (pn *painter) room(w *World) {
-	flip := w.gravDir < 0
 	h := w.Hero
 	wall, side, floor := pn.drain(colWall), pn.drain(colSide), pn.drain(colFloor)
 	grid := pn.drain(colGrid)
-	if flip {
-		floor = mix(floor, colBase, 0.5)
-		grid = mix(grid, colMauve, 0.4)
-	}
 	V := func(x, y, z float64) Vec3 { return Vec3{x, y, z} }
 
 	pn.poly(wall, V(0, 0, 0), V(RoomW, 0, 0), V(RoomW, 0, RoomH), V(0, 0, RoomH))
@@ -191,20 +189,10 @@ func (pn *painter) room(w *World) {
 		pn.line(V(RoomW, y, 0), V(RoomW, y, RoomH), 1, alpha(grid, 0.3))
 	}
 
-	// Ceiling: faint normally, lit up while gravity is inverted.
-	ca := 0.35
-	cc := grid
-	if flip {
-		ca, cc = 1, colMauve
-	}
+	// Ceiling: just its edges.
 	corners := []Vec3{V(0, 0, RoomH), V(RoomW, 0, RoomH), V(RoomW, RoomD, RoomH), V(0, RoomD, RoomH)}
 	for i := range corners {
-		pn.line(corners[i], corners[(i+1)%4], 3, alpha(cc, ca))
-	}
-	if flip {
-		for x := 100.0; x < RoomW; x += 100 {
-			pn.line(V(x, 0, RoomH), V(x, RoomD, RoomH), 1, alpha(colMauve, 0.5))
-		}
+		pn.line(corners[i], corners[(i+1)%4], 3, alpha(grid, 0.35))
 	}
 
 	// Dimension shift lights up whichever surface a body is sinking into.
@@ -614,6 +602,56 @@ func (pn *painter) shield(s *Shield) {
 		c.Add(s.Normal.Scale(shieldHalfThick+1)).Add(u.Scale(-s.R*0.2)).Add(v.Scale(s.R*0.62)), 4, alpha(colWhite, 0.7*a))
 }
 
+// gravity draws the gravity ball: a small dark (or white) ball with a trail in
+// flight, then a field marked on the floor with rings that close in on the
+// centre for a black hole and spread out from it for a white one.
+func (pn *painter) gravity(g *GravBall) {
+	c := pn.drain(g.color())
+	core, rim := color.RGBA{8, 6, 18, 255}, c
+	if g.Push {
+		core, rim = colWhite, mix(colSky, colWhite, 0.4)
+	}
+	at := g.Pos
+	x, y, s := pn.cam.project(at)
+	sf := float32(s)
+	if !g.open() {
+		t := 1 - g.fly/gravFlight
+		pn.line(at.Sub(g.dir.Scale(40)), at, 10*sf, alpha(c, 0.3))
+		vector.FillCircle(pn.dst, x, y, (6+6*float32(t))*sf, core, true)
+		vector.StrokeCircle(pn.dst, x, y, (8+6*float32(t))*sf, 2, rim, true)
+		return
+	}
+	fade := min(1, g.Life/0.5) * g.ramp()
+	floor := Vec3{at.X, at.Y, 0.5}
+	pn.floorCircle(floor, gravRadius*g.ramp(), alpha(c, 0.10*fade))
+
+	const n = 40
+	ringAt := func(r float64, a float64, width float32) {
+		for i := range n {
+			a0, a1 := float64(i)/n*2*math.Pi, float64(i+1)/n*2*math.Pi
+			pn.line(floor.Add(Vec3{math.Cos(a0) * r, math.Sin(a0) * r, 0}), floor.Add(Vec3{math.Cos(a1) * r, math.Sin(a1) * r, 0}), width, alpha(c, a))
+		}
+	}
+	ringAt(gravRadius*g.ramp(), 0.55*fade, 2)
+	for k := range 3 {
+		ph := math.Mod(g.Age*1.1+float64(k)/3, 1)
+		if !g.Push {
+			ph = 1 - ph // closing in
+		}
+		ringAt(gravRadius*ph, 0.5*fade*math.Sin(ph*math.Pi), 2)
+	}
+
+	// The body: a dark sphere in a bright rim, spinning light around it.
+	r := float32(16+3*math.Sin(g.Age*9)) * sf * float32(g.ramp())
+	vector.FillCircle(pn.dst, x, y, r*1.9, alpha(c, 0.18*fade), true)
+	vector.FillCircle(pn.dst, x, y, r, core, true)
+	vector.StrokeCircle(pn.dst, x, y, r, 3, alpha(rim, fade), true)
+	for k := range 3 {
+		a := g.Age*5 + float64(k)*2*math.Pi/3
+		vector.FillCircle(pn.dst, x+float32(math.Cos(a))*r*1.5, y+float32(math.Sin(a))*r*0.7, 3*sf, alpha(rim, fade), true)
+	}
+}
+
 func (pn *painter) particle(p *Particle) {
 	x, y, s := pn.cam.project(p.Pos)
 	vector.FillCircle(pn.dst, x, y, float32(p.Size*s), alpha(pn.drain(p.C), p.Life/p.Max), true)
@@ -622,9 +660,6 @@ func (pn *painter) particle(p *Particle) {
 // effects draws the full-screen overlays on top of the world.
 func (pn *painter) effects(w *World) {
 	full := func(c color.RGBA) { vector.FillRect(pn.dst, 0, 0, ScreenW, ScreenH, c, false) }
-	if w.gravDir < 0 {
-		full(alpha(colMauve, 0.10))
-	}
 	if w.TimeStop > 0 {
 		full(alpha(color.RGBA{60, 40, 120, 255}, 0.28))
 		// Letterbox bars close in as time freezes.

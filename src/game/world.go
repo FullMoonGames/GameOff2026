@@ -23,14 +23,13 @@ type World struct {
 	Parts   []*Particle
 	Floats  []*Floater
 	Shield  *Shield
+	Grav    *GravBall // the gravity shift's ball and field, nil otherwise
 
 	Room, Aura, Combo int
 	comboT            float64
 
 	TimeStop float64 // seconds of frozen time left (the 4D shift)
 	Blitz    *Blitz  // the 4D shift in progress, nil otherwise
-	FlipT    float64 // seconds of inverted gravity left
-	gravDir  float64 // +1 normal, -1 inverted
 
 	hitstop float64
 	shake   float64
@@ -67,7 +66,7 @@ func (w *World) Checkpoint() SaveData { return w.checkpoint }
 
 func (w *World) load(sd SaveData) {
 	snd, cp := w.OnSound, w.OnCheckpoint
-	*w = World{gravDir: 1, Hero: newHero(), OnSound: snd, OnCheckpoint: cp}
+	*w = World{Hero: newHero(), OnSound: snd, OnCheckpoint: cp}
 	if sd.Room > 0 {
 		w.Hero.HP = max(1, min(MaxHP, sd.HP))
 		w.Hero.Energy = max(0, min(MaxEnergy, sd.Energy))
@@ -108,14 +107,11 @@ func (w *World) Update(in Input) {
 			w.endTimeStop()
 		}
 	}
-	if w.FlipT > 0 {
-		if edt > 0 {
-			w.FlipT -= Dt
-		}
-		if w.FlipT <= 0 {
-			w.gravDir = 1
-			w.shake = 14
-			w.flashWith(0.35, colMauve.R, colMauve.G, colMauve.B)
+	// The gravity field acts before bodies move, so its pull lands the same frame.
+	if w.Grav != nil && edt > 0 {
+		w.Grav.Update(w)
+		if w.Grav.Life <= 0 {
+			w.Grav = nil
 		}
 	}
 
@@ -159,6 +155,7 @@ func (w *World) startRoom(n int) {
 	w.clearT = 0
 	w.Projs = nil
 	w.Shield = nil
+	w.Grav = nil
 	w.banner(fmt.Sprintf("ROOM %d", n), 1.5)
 
 	melee := 2 + n/2

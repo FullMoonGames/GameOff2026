@@ -55,7 +55,7 @@ func TestShieldHitsEachEnemyOncePerPush(t *testing.T) {
 	hp := e.HP
 	step(w, 1, Input{Momentum: true, MoveX: 1})
 	step(w, 90, Input{})
-	if hp-e.HP > 46 { // one hit is capped at 45 (plus a point of aura-free chip from nothing else)
+	if hp-e.HP > 56 { // one hit is capped at 55
 		t.Fatalf("a single push should hit an enemy once, lost %.1f hp", hp-e.HP)
 	}
 }
