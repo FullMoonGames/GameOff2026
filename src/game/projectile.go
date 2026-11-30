@@ -1,6 +1,9 @@
 package game
 
-import "image/color"
+import (
+	"image/color"
+	"math"
+)
 
 type ProjKind int
 
@@ -9,6 +12,7 @@ const (
 	ProjCoin
 	ProjTissue
 	ProjBullet
+	ProjMissile // slow and homing, fired by a Rocketeer elite
 )
 
 func (k ProjKind) color() color.RGBA {
@@ -34,6 +38,7 @@ type Projectile struct {
 	dodged    bool
 	hit       map[*Enemy]bool
 	spin      float64
+	age       float64 // seconds since launch (a missile flies straight until armed)
 
 	// Dimension shift: pressed into surf for holdLeft seconds, then released.
 	surf        Surface
@@ -42,23 +47,31 @@ type Projectile struct {
 }
 
 func newHeroProjectile(kind ProjKind, from, dir Vec3, speed, dmg float64, fast bool) *Projectile {
-	p := &Projectile{Kind: kind, FromHero: true, Damage: dmg, Life: 1.6, Pierce: fast, hit: map[*Enemy]bool{}}
+	p := &Projectile{Kind: kind, FromHero: true, Damage: dmg, Life: bal.Hero.Throw.Life, Pierce: fast, hit: map[*Enemy]bool{}}
 	p.Pos = from
 	p.Vel = dir.Scale(speed)
 	p.Radius = 7
+	return p
+}
+
+// newMissile launches a homing missile from the launcher in the flat direction
+// dir: it climbs first, then turns toward the hero (or, once reflected, an enemy).
+func newMissile(from, dir Vec3) *Projectile {
+	m := bal.Projectiles.Missile
+	p := &Projectile{Kind: ProjMissile, Damage: m.Damage, Life: m.Life}
+	p.Pos = from
+	p.Vel = Vec3{dir.X * m.LaunchSpeed * (1 - m.LaunchClimb), dir.Y * m.LaunchSpeed * (1 - m.LaunchClimb), m.LaunchSpeed * m.LaunchClimb}
+	p.Radius = m.Radius
 	return p
 }
 
 func newBullet(from, dir Vec3, speed, dmg float64) *Projectile {
-	p := &Projectile{Kind: ProjBullet, Damage: dmg, Life: 4}
+	p := &Projectile{Kind: ProjBullet, Damage: dmg, Life: bal.Projectiles.Bullet.Life}
 	p.Pos = from
 	p.Vel = dir.Scale(speed)
-	p.Radius = 7
+	p.Radius = bal.Projectiles.Bullet.Radius
 	return p
 }
-
-// projectileHold is how long a shifted projectile travels inside a surface.
-const projectileHold = 0.6
 
 // inWall reports whether the projectile is pressed into a surface.
 func (p *Projectile) inWall() bool { return p.surf != SurfNone }
@@ -75,7 +88,7 @@ func (p *Projectile) enterSurface(s Surface) bool {
 	p.Vel = p.Vel.Sub(n.Scale(p.Vel.Dot(n)))
 	p.Pos = s.Snap(p.Pos, p.Radius, 0)
 	p.surf = s
-	p.holdLeft = projectileHold
+	p.holdLeft = bal.Powers.Dimension.ProjectileHold
 	return true
 }
 
@@ -119,7 +132,11 @@ func (p *Projectile) Update(w *World, dt float64) {
 		return
 	}
 	p.Life -= dt
+	p.steer(w, dt)
 	p.Pos = p.Pos.Add(p.Vel.Scale(dt))
+	if p.Kind == ProjMissile && p.Pos.Z < 4 {
+		p.Pos.Z, p.Vel.Z = 4, max(0, p.Vel.Z)
+	}
 
 	if p.Pos.X < -40 || p.Pos.X > RoomW+40 || p.Pos.Y < -40 || p.Pos.Y > RoomD+40 || p.Pos.Z > RoomH+40 {
 		p.Life = 0
@@ -133,22 +150,66 @@ func (p *Projectile) Update(w *World, dt float64) {
 	}
 }
 
+// steer homes a missile in on its target. It turns at a limited rate, so a hero who
+// keeps moving can make it overshoot, and it settles back to its cruising speed
+// (so a missile sped up by a gravity field slows down again).
+func (p *Projectile) steer(w *World, dt float64) {
+	if p.Kind != ProjMissile {
+		return
+	}
+	m := bal.Projectiles.Missile
+	p.age += dt
+	sp := p.Vel.Len()
+	if sp > m.CruiseSpeed {
+		sp = max(m.CruiseSpeed, sp-m.Accel*dt)
+	} else {
+		sp = min(m.CruiseSpeed, sp+m.Accel*dt)
+	}
+	if p.age >= m.ArmTime {
+		if at, ok := p.homeTarget(w); ok {
+			want := at.Sub(p.Pos).Norm()
+			cur := p.Vel.Norm()
+			cos := max(-1, min(1, cur.Dot(want)))
+			step := min(math.Acos(cos), m.TurnRate*dt)
+			if perp := want.Sub(cur.Scale(cos)).Norm(); perp != (Vec3{}) {
+				cur = cur.Scale(math.Cos(step)).Add(perp.Scale(math.Sin(step)))
+			}
+			p.Vel = cur.Scale(sp)
+			return
+		}
+	}
+	p.Vel = p.Vel.Norm().Scale(sp)
+}
+
+// homeTarget is what a missile chases: the hero, or for a reflected one the
+// nearest enemy.
+func (p *Projectile) homeTarget(w *World) (Vec3, bool) {
+	if !p.FromHero {
+		return w.Hero.Center(), true
+	}
+	if e := w.nearestEnemy(p.Pos, 1e9); e != nil {
+		return e.Center(), true
+	}
+	return Vec3{}, false
+}
+
 func (p *Projectile) hitEnemies(w *World) {
 	for _, e := range w.Enemies {
-		if e.dead || e.inWall() || p.hit[e] {
+		if e.dead || e.inWall() || p.hit[e] || e.untouchable() {
 			continue
 		}
 		if p.Pos.Sub(e.Pos).FlatLen() > e.Radius+p.Radius || p.Pos.Z < e.Pos.Z-8 || p.Pos.Z > e.Pos.Z+e.Height+8 {
 			continue
 		}
 		p.hit[e] = true
-		knock := p.Vel.FlatNorm().Scale(120 + p.Damage*12)
-		w.hitEnemy(e, p.Damage, knock, 0.3)
+		th := bal.Hero.Throw
+		knock := p.Vel.FlatNorm().Scale(th.KnockBase + p.Damage*th.KnockPerDamage)
+		w.hitEnemy(e, p.Damage, knock, th.Stun)
 		if p.Kind == ProjTissue {
-			e.bound = 1.8
+			e.bind(th.TissueBind)
 			w.floatText(e.Pos.Add(Vec3{0, 0, e.Height + 30}), "BOUND", colWhite)
 		}
-		w.gain(0.15, 3)
+		w.gain(th.EnergyGain, th.UltGain)
 		w.sound(SndHit)
 		w.hitstop = max(w.hitstop, 0.02)
 		if !p.Pierce {
@@ -176,10 +237,12 @@ func (p *Projectile) hitHero(w *World) {
 	}
 	w.damageHero(p.Damage, p.Pos)
 	p.Life = 0
+	if p.Kind == ProjMissile {
+		w.burst(p.Pos, 14, colPeach, 280, 3)
+		w.shake = max(w.shake, 5)
+		w.sound(SndSlam)
+	}
 }
-
-// reflectSpeedUp is how much faster a reflected bullet leaves than it arrived.
-const reflectSpeedUp = 1.4
 
 // reflect throws an enemy bullet straight back the way it came, faster and for
 // triple damage, so it can hit the enemies that fired it. Hero items and shifted
@@ -188,10 +251,10 @@ func (p *Projectile) reflect() bool {
 	if p.FromHero || p.Life <= 0 || p.inWall() {
 		return false
 	}
-	p.Vel = p.Vel.Scale(-reflectSpeedUp)
+	p.Vel = p.Vel.Scale(-bal.Projectiles.Reflect.SpeedUp)
 	p.FromHero, p.Reflected = true, true
 	p.hit = map[*Enemy]bool{}
-	p.Damage *= 3
-	p.Life = max(p.Life, 1.5)
+	p.Damage *= bal.Projectiles.Reflect.DamageMult
+	p.Life = max(p.Life, bal.Projectiles.Reflect.MinLife)
 	return true
 }

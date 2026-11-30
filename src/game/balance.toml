@@ -1,0 +1,441 @@
+# SHIFT - gameplay balance
+#
+# Every tunable gameplay number lives in this one file: health, speeds, damage,
+# cooldowns, costs, ranges and spawn rules for the hero, the powers, the enemies
+# and the elites. It is embedded into the game, and a copy can be loaded at run
+# time to balance without rebuilding:
+#
+#     GAMEOFF_BALANCE=path/to/balance.toml
+#
+# Conventions
+#   - Time is in seconds, distance in world units (the room is 1000 x 420 x 260),
+#     speed in units/s, acceleration in units/s^2, angles in radians.
+#   - A "mult" is a multiplier (1.0 = unchanged); a "chance" is a probability
+#     from 0 to 1; a "dot" is the cosine of an angle (1 = straight ahead).
+#   - Every key must be present and unknown keys are rejected, so a typo fails
+#     loudly at start-up instead of silently doing nothing. Values are range
+#     checked too (see validate in balance.go).
+#   - schema_version changes only when keys are added, removed or renamed.
+#   - Purely visual numbers (particles, screen shake, colours) stay in code.
+
+schema_version = 1
+
+# ---------------------------------------------------------------------------
+[world]
+gravity = 1100.0          # units/s^2 pulling bodies down
+retry_min_hp = 60.0       # a retried room starts with at least this much health
+retry_min_energy = 2.0    # ... and this many energy bars
+
+# ---------------------------------------------------------------------------
+[scoring]                  # aura points and the meters that fill as you fight
+combo_window = 2.5         # seconds a combo survives without a new hit
+combo_step = 0.1           # every combo level adds this fraction to an award
+hit_aura = 8.0             # base aura for any hit on an enemy
+kill_aura = 40.0           # extra base aura for a kill
+dodge_aura = 30.0          # dodging an attack by being inside a surface
+dodge_energy = 0.6
+dodge_ult = 12.0
+crash_aura = 30.0          # a thrown enemy hitting the room
+chain_crash_aura = 60.0    # a thrown or ejected enemy hitting another enemy
+smash_aura = 50.0          # an enemy smashed by the coin, or the coin ramming one
+block_aura = 20.0          # the coin stopping an enemy shot
+blast_aura = 40.0          # the 4D shift's blast, per enemy
+
+# ---------------------------------------------------------------------------
+[hero]
+max_hp = 100.0
+max_energy = 5.0           # bars; every power costs one bar
+max_ult = 100.0            # the gauge that pays for the 4D shift
+start_energy = 3.0
+energy_regen = 0.2         # bars per second
+move_speed = 320.0
+radius = 16.0
+height = 80.0
+hurt_invulnerability = 0.6 # seconds of immunity after taking a hit
+hurt_knockback = 26.0      # units the hero is shoved when hurt
+
+[hero.kick]
+cooldown = 0.18
+combo_window = 0.6         # a third kick inside this window of each other is the finisher
+lunge = 16.0               # how far a kick steps forward
+reach = 84.0               # plus the target's radius
+front_dot = 0.2            # targets must be at least this far in front
+height_tolerance = 90.0    # vertical gap beyond which a kick misses
+auto_aim_range = 220.0     # a kick turns toward the nearest enemy this close
+damage = 11.0
+knockback = 260.0
+stun = 0.3
+energy_gain = 0.35         # bars gained per enemy hit
+ult_gain = 5.0
+finisher_damage = 20.0
+finisher_knockback = 560.0
+finisher_lift = 240.0
+
+[hero.throw]
+cooldown = 0.15
+speed = 780.0
+auto_aim_range = 700.0
+life = 1.6                 # seconds a thrown item flies
+pen_damage = 6.0
+coin_damage = 8.0
+tissue_damage = 4.0
+tissue_bind = 1.8          # seconds a hit by tissue binds an enemy
+knock_base = 120.0         # knockback = base + per_damage * damage
+knock_per_damage = 12.0
+stun = 0.3
+energy_gain = 0.15
+ult_gain = 3.0
+
+# ---------------------------------------------------------------------------
+[powers.dimension]         # Space: step into a wall, floor or ceiling
+cost = 1.0
+blend_time = 0.12          # sink-in / pop-out animation
+min_stay = 0.5             # seconds before the energy drain can end the shift
+drain_per_second = 0.35    # bars drained per second while inside
+slide_speed_mult = 1.2     # moving inside a surface, relative to walking
+chain_range = 420.0        # leaving a surface strikes the nearest enemy this close
+chain_damage = 26.0
+chain_knockback = 520.0
+chain_lift = 200.0
+chain_stun = 0.5
+chain_energy_gain = 0.5
+chain_ult_gain = 8.0
+shift_range = 190.0        # Shift+Space: the cone ahead of the hero reaches this far
+shift_near = -30.0         # ... and this far behind his feet
+shift_half_width = 50.0    # cone half width at the hero
+shift_widen = 0.35         # extra half width per unit of distance ahead
+projectile_hold = 0.6      # seconds a shifted projectile stays inside a surface
+
+[powers.momentum]          # 2: throws what is close; with Shift pulls it in
+cost = 1.0
+range = 210.0              # enemies and enemy bullets this close are affected
+throw_speed = 1250.0       # speed an enemy is thrown away at
+throw_stun = 1.1
+throw_lift = 120.0
+pull_stop = 44.0           # a pulled enemy halts this far from the hero's edge
+pull_min_speed = 220.0
+item_window = 3.0          # seconds the hero's thrown items are fast and piercing
+item_speed_mult = 2.2
+item_damage_mult = 4.0
+
+[powers.size]              # 3: the coin shield, and tissue that binds
+cost = 1.0
+max_radius = 78.0
+grow_time = 0.28
+life = 4.5
+half_thickness = 7.0
+spawn_distance = 92.0      # how far in front of the hero it is raised
+tissue_radius = 230.0
+tissue_bind = 2.5
+push_speed = 1000.0        # a coin thrown (or pulled) by Momentum
+friction = 260.0           # how gently it slows; enemies slow much faster
+push_life = 3.6
+moving_speed = 120.0       # below this speed a coin is just a wall again
+ram_base = 10.0            # a moving coin hurts: base + per_speed * speed, capped
+ram_per_speed = 0.045
+ram_cap = 55.0
+ram_stun = 0.9
+smash_base = 10.0          # a thrown enemy hitting the coin
+smash_per_speed = 0.04
+smash_cap = 55.0
+shove_damage = 18.0        # an enemy caught by the coin as it grows
+shove_knockback = 560.0
+energy_gain = 0.3          # blocking a bullet or hitting with the coin
+ult_gain = 6.0
+
+[powers.gravity]           # 4: a ball that becomes a black hole (Shift: a white hole)
+cost = 1.0
+ball_speed = 900.0
+flight_time = 0.4          # seconds it flies, slowing to a stop, before it opens
+life = 4.2                 # seconds the open field lasts
+radius = 215.0             # still a small pocket of the room
+height = 50.0              # height of the ball above the floor
+peak_accel = 5200.0        # at the centre; falls with the square of the distance
+open_time = 0.15
+max_speed = 950.0          # the field never speeds a body past this by itself
+drag = 1.5                 # per second; lets bodies settle at the centre
+hold = 0.1                 # an enemy stays "caught" this long after leaving the field
+core_radius = 16.0         # enemy bullets this close to a black hole are swallowed
+projectile_pull = 4.0      # projectiles are light: they feel this much more pull
+projectile_max_speed = 1000.0
+coin_pull_mult = 0.5
+boost = 2.2                # Momentum inside the field multiplies speed by this
+boost_min = 800.0
+boost_max = 1900.0
+core_damage_radius = 45.0   # a black hole also crushes enemies this close to its centre
+core_damage_per_second = 18.0
+
+[powers.time]              # 5: the 4D shift, paid for with a full ult gauge
+duration = 1.5
+appear_time = 0.25
+strike_interval = 0.09
+damage = 34.0
+knockback = 780.0
+lift = 300.0
+stun = 1.2
+
+# ---------------------------------------------------------------------------
+[enemies.common]
+accel = 1300.0             # units/s^2 when speeding up
+decel = 1200.0             # units/s^2 when slowing down or over speed
+impact_threshold = 250.0   # a fall or a ceiling hit below this speed does nothing
+fall_damage_per_speed = 0.06
+ceiling_damage = 8.0
+crash_min = 200.0          # a thrown body hitting something slower than this is a bump
+thrown_min = 140.0         # a thrown body is a normal enemy again below this speed
+crash_wall_base = 8.0      # damage = base + per_speed * speed, capped
+crash_wall_per_speed = 0.04
+crash_wall_cap = 60.0
+crash_enemy_base = 12.0
+crash_enemy_per_speed = 0.04
+crash_enemy_cap = 60.0
+crash_self_damage = 6.0    # the thrown body is hurt a little when it hits another
+crash_stun = 1.0
+min_windup = 0.25          # no attack lands sooner than this after it starts
+max_attackers = 2          # regular enemies of one kind attacking at once
+phase_blend = 0.25         # sink-in time when pressed into a surface
+phase_hold = 0.55          # seconds spent inside it
+in_surface_drag = 0.8
+eject_boost = 720.0        # extra speed added when it is fired back out
+eject_time = 1.2
+eject_hit_base = 12.0
+eject_hit_per_speed = 0.025
+eject_hit_cap = 60.0
+eject_slam_base = 8.0
+eject_slam_per_speed = 0.01
+eject_slam_cap = 40.0
+
+[enemies.melee]
+hp = 40.0
+radius = 18.0
+height = 78.0
+move_speed = 175.0
+stop_distance = 30.0       # it stops this far from the hero's edge
+attack_range = 125.0
+windup = 0.30
+strike_time = 0.10
+lunge_speed = 360.0
+damage = 10.0
+reach = 46.0
+arc_dot = 0.35             # the swing only connects within this dot of its direction
+height_tolerance = 90.0
+recovery = 0.5
+first_cooldown = 0.3       # first attack is ready after first + random(0, spread)
+first_cooldown_spread = 0.5
+
+[enemies.ranged]
+hp = 26.0
+radius = 16.0
+height = 72.0
+move_speed = 150.0
+strafe_speed = 100.0
+retreat_distance = 230.0   # closer than this it backs off
+approach_distance = 340.0  # farther than this it closes in
+attack_range = 580.0
+windup = 0.36
+aim_lock = 0.12            # stops tracking the hero this long before firing
+damage = 7.0
+cooldown = 0.9             # next shot after cooldown + random(0, spread)
+cooldown_spread = 0.5
+first_cooldown = 0.6
+first_cooldown_spread = 0.6
+strafe_flip_chance = 0.33
+
+# ---------------------------------------------------------------------------
+[projectiles.bullet]
+speed = 820.0
+life = 4.0
+radius = 7.0
+
+[projectiles.missile]      # slow, but homing
+launch_speed = 340.0       # speed it leaves the launcher at
+cruise_speed = 250.0       # speed it settles at
+accel = 380.0
+turn_rate = 2.7            # radians per second it can steer toward its target
+arm_time = 0.35            # flies straight (upward) this long before it homes
+life = 6.0
+radius = 9.0
+damage = 12.0
+launch_climb = 0.55        # fraction of the launch speed that points upward
+
+[projectiles.reflect]      # Momentum turning an enemy shot around
+speed_up = 1.4
+damage_mult = 3.0
+min_life = 1.5
+
+# ---------------------------------------------------------------------------
+[rooms]
+hp_scale_per_room = 0.08   # enemy health grows by this fraction each room
+regular_base = 2           # enemies besides the elite in room 1
+regular_per_rooms = 3      # one more regular enemy every this many rooms
+regular_max = 5
+ranged_share = 0.4         # about this share of the regular enemies are ranged
+spawn_margin = 60.0
+spawn_min_hero_distance = 300.0
+elite_order = ["duelist", "rocketeer", "gunner"]   # which elite holds the key, room by room
+clear_heal_hp = 20.0       # health restored on entering the next room
+clear_energy = 1.0         # ... and energy
+arrival_invulnerability = 1.0
+key_pickup_radius = 46.0
+key_magnet_radius = 120.0  # the key slides toward a hero this close
+key_magnet_speed = 360.0
+door_x_fraction = 0.5      # where the exit is on the back wall (0 = left, 1 = right)
+door_half_width = 60.0
+door_depth = 50.0          # how close to the back wall the hero must be to go through
+
+# ---------------------------------------------------------------------------
+# Elites hold the key to the next room. They share the reactive block and dodge
+# below, and differ in what they carry. A move listed in `moves` needs its own
+# table; a move that is not listed must not have one.
+#   moves: slash, dodge_attack, jump, gun, missiles
+[elites.common]
+stun_scale = 0.4           # stun and binding last this fraction as long on an elite
+push_scale = 0.5           # throws, pulls and gravity move an elite this fraction as hard
+attack_pause = 0.8         # minimum gap between two of its attacks
+block_damage_mult = 0.25   # damage taken while blocking
+block_knock_mult = 0.3
+block_duration = 0.9
+block_cooldown = 3.2
+block_range = 190.0        # blocks hero strikes from this close
+block_chance = 0.7
+dodge_distance = 230.0
+dodge_time = 0.2
+dodge_immune_time = 0.3    # untouchable this long from the start of a dodge
+dodge_cooldown = 2.4
+dodge_react_time = 0.4     # dodges a thrown item that would hit within this time
+dodge_react_chance = 0.65
+dodge_idle_chance = 0.012  # per second, repositions with a dodge for no reason
+key_bob_height = 10.0
+
+[elites.duelist]           # a swordsman: closes in, strikes hard, leaps
+name = "Duelist"
+hp = 170.0
+radius = 22.0
+height = 92.0
+move_speed = 205.0
+keep_min = 0.0             # holds its distance between keep_min and keep_max
+keep_max = 70.0
+can_block = true
+can_dodge = true
+moves = ["slash", "dodge_attack", "jump"]
+
+[elites.duelist.slash]
+min_range = 0.0            # starts a swing when the hero is between min and max
+max_range = 135.0
+windup = 0.45
+strike_time = 0.12
+lunge_speed = 420.0
+damage = 16.0
+reach = 62.0
+arc_dot = 0.3
+recovery = 0.5
+cooldown = 1.1
+
+[elites.duelist.dodge_attack] # a telegraphed dash that ends in a slash
+min_range = 190.0
+max_range = 430.0
+windup = 0.60              # the crouch that shows the dash is coming
+lock_time = 0.15           # the target is fixed this long before the dash
+dash_speed = 1100.0
+dash_stop = 70.0           # it stops this far from where the hero was
+follow_windup = 0.22       # a second, short warning before the slash lands
+strike_time = 0.12
+damage = 20.0
+reach = 74.0
+arc_dot = 0.2
+recovery = 0.55
+cooldown = 4.5
+
+[elites.duelist.jump]
+min_range = 110.0
+max_range = 380.0
+windup = 0.90              # slow: it crouches first and cannot block or dodge
+lock_time = 0.30           # the landing spot is fixed this long before it leaps
+air_time = 0.55
+apex = 150.0
+radius = 125.0             # the shockwave on landing
+damage = 30.0
+recovery = 0.95            # stuck on the floor and open to attack
+cooldown = 7.5
+
+[elites.rocketeer]         # slow, shoulder-mounted missile launcher
+name = "Rocketeer"
+hp = 150.0
+radius = 22.0
+height = 90.0
+move_speed = 135.0
+keep_min = 300.0
+keep_max = 470.0
+can_block = true
+can_dodge = true
+moves = ["missiles", "gun", "jump"]
+
+[elites.rocketeer.missiles]
+min_range = 140.0
+max_range = 850.0
+windup = 0.70
+count = 5                  # missiles in a barrage
+interval = 0.14            # seconds between launches
+fan = 0.55                 # radians the barrage is spread across
+recovery = 0.6
+cooldown = 6.0             # a barrage cannot be spammed
+
+[elites.rocketeer.gun]
+min_range = 120.0
+max_range = 650.0
+windup = 0.50
+aim_lock = 0.12
+burst = 2
+interval = 0.16
+damage = 7.0
+spread = 0.05
+recovery = 0.4
+cooldown = 2.2
+
+[elites.rocketeer.jump]
+min_range = 0.0
+max_range = 170.0          # only used to get an enemy who is too close off it
+windup = 0.95
+lock_time = 0.30
+air_time = 0.55
+apex = 140.0
+radius = 120.0
+damage = 26.0
+recovery = 1.0
+cooldown = 8.5
+
+[elites.gunner]            # a marksman: bursts of fast bullets from range
+name = "Gunner"
+hp = 120.0
+radius = 19.0
+height = 84.0
+move_speed = 170.0
+keep_min = 260.0
+keep_max = 430.0
+can_block = true
+can_dodge = true
+moves = ["gun", "jump"]
+
+[elites.gunner.gun]
+min_range = 120.0
+max_range = 700.0
+windup = 0.50
+aim_lock = 0.12
+burst = 4
+interval = 0.13
+damage = 8.0
+spread = 0.05
+recovery = 0.4
+cooldown = 1.5
+
+[elites.gunner.jump]
+min_range = 0.0
+max_range = 200.0
+windup = 0.90
+lock_time = 0.30
+air_time = 0.55
+apex = 140.0
+radius = 120.0
+damage = 26.0
+recovery = 0.95
+cooldown = 8.0

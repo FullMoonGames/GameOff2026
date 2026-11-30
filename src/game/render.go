@@ -31,6 +31,7 @@ type painter struct {
 	cam    *camera
 	player *Hero // enemies face and aim at the hero
 	frozen bool  // time shift: world is drawn drained of colour
+	clock  float64
 }
 
 func alpha(c color.RGBA, a float64) color.RGBA {
@@ -97,7 +98,7 @@ func (w *World) newPainter(dst *ebiten.Image) *painter {
 		cam.ox = (rand.Float64()*2 - 1) * w.shake
 		cam.oy = (rand.Float64()*2 - 1) * w.shake
 	}
-	return &painter{dst: dst, cam: cam, player: w.Hero, frozen: w.TimeStop > 0}
+	return &painter{dst: dst, cam: cam, player: w.Hero, frozen: w.TimeStop > 0, clock: w.T}
 }
 
 // DrawBackdrop draws just the empty room with a slow sway, for the menus.
@@ -144,6 +145,9 @@ func (w *World) Draw(dst *ebiten.Image) {
 	}
 	if g := w.Grav; g != nil {
 		add(g.Pos.Y, func() { pn.gravity(g) })
+	}
+	if k := w.Key; k != nil {
+		add(k.Pos.Y, func() { pn.key(k) })
 	}
 	for _, p := range w.Parts {
 		add(p.Pos.Y, func() { pn.particle(p) })
@@ -194,6 +198,8 @@ func (pn *painter) room(w *World) {
 	for i := range corners {
 		pn.line(corners[i], corners[(i+1)%4], 3, alpha(grid, 0.35))
 	}
+
+	pn.door(w)
 
 	// Dimension shift lights up whichever surface a body is sinking into.
 	if h.PhaseT > 0 && h.Surf != SurfNone {
@@ -355,7 +361,7 @@ func (pn *painter) flatFigure(s Surface, pos, facing Vec3, h float64, c color.RG
 func (pn *painter) heroPose(h *Hero) (a, b, foot limb, lean float64) {
 	f := h.Facing
 	if h.kickVis > 0 {
-		k := math.Sin((1 - h.kickVis/kickDur) * math.Pi)
+		k := math.Sin((1 - h.kickVis/bal.Hero.Kick.Cooldown) * math.Pi)
 		reach := 18 + 62*k
 		zf := -34 + 38*k
 		if h.kickStep == 2 {
@@ -367,7 +373,7 @@ func (pn *painter) heroPose(h *Hero) (a, b, foot limb, lean float64) {
 		lean = k * 8 * f.X
 	}
 	if h.throwVis > 0 {
-		k := math.Sin((1 - h.throwVis/throwDur) * math.Pi)
+		k := math.Sin((1 - h.throwVis/throwVisTime) * math.Pi)
 		a = lb(h.throwDir.Scale(10 + 40*k))
 		lean = 4 * k * f.X
 	}
@@ -409,6 +415,10 @@ func (pn *painter) hero(h *Hero) {
 }
 
 func (pn *painter) enemy(e *Enemy) {
+	if e.Kind == Elite {
+		pn.elite(e)
+		return
+	}
 	body, trim := colRed, colPeach
 	if e.Kind == Ranged {
 		body, trim = colMauve, colBlue
@@ -446,7 +456,7 @@ func (pn *painter) enemy(e *Enemy) {
 		switch e.state {
 		case stWindup:
 			// Cock the fist back and up.
-			p := 1 - e.timer/max(minWindup, meleeWindup)
+			p := 1 - e.timer/max(bal.Enemies.Common.MinWindup, bal.Enemies.Melee.Windup)
 			a = lb(Vec3{-atk.X * 26 * p, -atk.Y * 26 * p, 46 * p})
 			b = lb(Vec3{atk.X * 14 * p, atk.Y * 14 * p, 10 * p})
 			lean = -atk.X * 18 * p
@@ -468,13 +478,13 @@ func (pn *painter) enemy(e *Enemy) {
 		switch {
 		case e.state == stWindup:
 			// Raise the pistol and two-hand it onto the target.
-			p := 1 - e.timer/max(minWindup, rangedWindup)
+			p := 1 - e.timer/max(bal.Enemies.Common.MinWindup, bal.Enemies.Ranged.Windup)
 			a = lb(aim.Scale(8 + 22*p))
 			b = lb(aim.Scale(6 + 12*p))
 			// The muzzle charges up and flashes white once the aim is locked.
 			mx, my, ms := pn.cam.project(pos.Add(Vec3{0, 0, e.Height * 0.8}).Add(aim.Scale(44)))
 			cc := colYellow
-			if e.timer <= aimLockTime {
+			if e.timer <= bal.Enemies.Ranged.AimLock {
 				cc = colWhite
 			}
 			vector.FillCircle(pn.dst, mx, my, float32((3+8*p)*ms), alpha(cc, 0.35+0.65*p), true)
@@ -549,6 +559,8 @@ func (pn *painter) projectile(p *Projectile) {
 	case ProjTissue:
 		vector.FillCircle(pn.dst, x, y, 7*sf, c, true)
 		vector.StrokeCircle(pn.dst, x, y, 9*sf, 1, alpha(colWhite, 0.5), true)
+	case ProjMissile:
+		pn.missile(p, c)
 	default:
 		// Enemy bullet: a stretched tracer, shorter once slowed.
 		x2, y2, _ := pn.cam.project(p.Pos.Sub(p.Vel.Norm().Scale(34)))
@@ -572,7 +584,7 @@ func (pn *painter) shield(s *Shield) {
 	a := min(1, s.Life/0.5)
 	c := s.center()
 	u, v := s.basis()
-	if sp := s.Vel.FlatLen(); sp > shieldMoving {
+	if sp := s.Vel.FlatLen(); sp > bal.Powers.Size.MovingSpeed {
 		tail := c.Sub(s.Vel.FlatNorm().Scale(40 + sp*0.12))
 		pn.line(tail, c, 40*float32(persp(c.Y)), alpha(colYellow, 0.25*a))
 		pn.line(tail, c, 14*float32(persp(c.Y)), alpha(colWhite, 0.4*a))
@@ -586,20 +598,20 @@ func (pn *painter) shield(s *Shield) {
 		}
 		return ps
 	}
-	back, front := ring(-shieldHalfThick, s.R), ring(shieldHalfThick, s.R)
+	back, front := ring(-bal.Powers.Size.HalfThickness, s.R), ring(bal.Powers.Size.HalfThickness, s.R)
 	pn.poly(alpha(colPeach, 0.8*a), back...)
 	for i := 0; i < n; i += 2 { // the edge of the coin between its two faces
 		pn.line(back[i], front[i], 5, alpha(colPeach, a))
 	}
 	pn.poly(alpha(colYellow, 0.85*a), front...)
-	inner := ring(shieldHalfThick+0.5, s.R*0.62)
+	inner := ring(bal.Powers.Size.HalfThickness+0.5, s.R*0.62)
 	for i := range n {
 		pn.line(front[i], front[(i+1)%n], 4, alpha(colPeach, a))
 		pn.line(inner[i], inner[(i+1)%n], 2, alpha(colPeach, 0.8*a))
 	}
 	// Shine on the upper-left of the face.
-	pn.line(c.Add(s.Normal.Scale(shieldHalfThick+1)).Add(u.Scale(-s.R*0.5)).Add(v.Scale(s.R*0.3)),
-		c.Add(s.Normal.Scale(shieldHalfThick+1)).Add(u.Scale(-s.R*0.2)).Add(v.Scale(s.R*0.62)), 4, alpha(colWhite, 0.7*a))
+	pn.line(c.Add(s.Normal.Scale(bal.Powers.Size.HalfThickness+1)).Add(u.Scale(-s.R*0.5)).Add(v.Scale(s.R*0.3)),
+		c.Add(s.Normal.Scale(bal.Powers.Size.HalfThickness+1)).Add(u.Scale(-s.R*0.2)).Add(v.Scale(s.R*0.62)), 4, alpha(colWhite, 0.7*a))
 }
 
 // gravity draws the gravity ball: a small dark (or white) ball with a trail in
@@ -615,7 +627,7 @@ func (pn *painter) gravity(g *GravBall) {
 	x, y, s := pn.cam.project(at)
 	sf := float32(s)
 	if !g.open() {
-		t := 1 - g.fly/gravFlight
+		t := 1 - g.fly/bal.Powers.Gravity.FlightTime
 		pn.line(at.Sub(g.dir.Scale(40)), at, 10*sf, alpha(c, 0.3))
 		vector.FillCircle(pn.dst, x, y, (6+6*float32(t))*sf, core, true)
 		vector.StrokeCircle(pn.dst, x, y, (8+6*float32(t))*sf, 2, rim, true)
@@ -623,7 +635,7 @@ func (pn *painter) gravity(g *GravBall) {
 	}
 	fade := min(1, g.Life/0.5) * g.ramp()
 	floor := Vec3{at.X, at.Y, 0.5}
-	pn.floorCircle(floor, gravRadius*g.ramp(), alpha(c, 0.10*fade))
+	pn.floorCircle(floor, bal.Powers.Gravity.Radius*g.ramp(), alpha(c, 0.10*fade))
 
 	const n = 40
 	ringAt := func(r float64, a float64, width float32) {
@@ -632,13 +644,13 @@ func (pn *painter) gravity(g *GravBall) {
 			pn.line(floor.Add(Vec3{math.Cos(a0) * r, math.Sin(a0) * r, 0}), floor.Add(Vec3{math.Cos(a1) * r, math.Sin(a1) * r, 0}), width, alpha(c, a))
 		}
 	}
-	ringAt(gravRadius*g.ramp(), 0.55*fade, 2)
+	ringAt(bal.Powers.Gravity.Radius*g.ramp(), 0.55*fade, 2)
 	for k := range 3 {
 		ph := math.Mod(g.Age*1.1+float64(k)/3, 1)
 		if !g.Push {
 			ph = 1 - ph // closing in
 		}
-		ringAt(gravRadius*ph, 0.5*fade*math.Sin(ph*math.Pi), 2)
+		ringAt(bal.Powers.Gravity.Radius*ph, 0.5*fade*math.Sin(ph*math.Pi), 2)
 	}
 
 	// The body: a dark sphere in a bright rim, spinning light around it.
@@ -663,7 +675,7 @@ func (pn *painter) effects(w *World) {
 	if w.TimeStop > 0 {
 		full(alpha(color.RGBA{60, 40, 120, 255}, 0.28))
 		// Letterbox bars close in as time freezes.
-		bar := float32(36 * min(1, (blitzDur-w.TimeStop)*6))
+		bar := float32(36 * min(1, (bal.Powers.Time.Duration-w.TimeStop)*6))
 		vector.FillRect(pn.dst, 0, 0, ScreenW, bar, colBase, false)
 		vector.FillRect(pn.dst, 0, ScreenH-bar, ScreenW, bar, colBase, false)
 	}
@@ -695,7 +707,7 @@ func (pn *painter) shiftCone(w *World) {
 		p := fx.pos.Add(f.Scale(fwd)).Add(perp.Scale(lat))
 		return Vec3{max(0, min(RoomW, p.X)), max(0, min(RoomD, p.Y)), 0.5} // keep it on the floor
 	}
-	near, far := shiftNear, shiftRange
+	near, far := bal.Powers.Dimension.ShiftNear, bal.Powers.Dimension.ShiftRange
 	ps := []Vec3{at(near, -shiftHalfWidth(0)), at(near, shiftHalfWidth(0)), at(far, shiftHalfWidth(far)), at(far, -shiftHalfWidth(far))}
 	pn.poly(alpha(colSky, 0.18*k), ps[0], ps[1], ps[2], ps[3])
 	pn.line(ps[0], ps[3], 2, alpha(colSky, 0.7*k))
@@ -726,7 +738,7 @@ func (pn *painter) blitzThreads(w *World) {
 	if b == nil {
 		return
 	}
-	k := min(1, b.age/blitzAppear)
+	k := min(1, b.age/bal.Powers.Time.AppearTime)
 	home := b.origin.Add(Vec3{0, 0, w.Hero.Height / 2})
 	for _, c := range b.clones {
 		pn.line(home, c.at.Add(Vec3{0, 0, w.Hero.Height / 2}), 2, alpha(colSky, 0.35*k))
@@ -741,12 +753,12 @@ func (pn *painter) blitzClone(b *Blitz, i int, c blitzClone) {
 	pn.frozen = false // the copies keep their colour while the world is grey
 	defer func() { pn.frozen = fz }()
 
-	grow := min(1, b.age/blitzAppear)
+	grow := min(1, b.age/bal.Powers.Time.AppearTime)
 	f := c.facing
 	var a, bb, foot limb
 	lean := 0.0
-	if b.age >= blitzAppear {
-		phase := b.age/(2*blitzStrike) + float64(i)*0.37
+	if b.age >= bal.Powers.Time.AppearTime {
+		phase := b.age/(2*bal.Powers.Time.StrikeInterval) + float64(i)*0.37
 		k := math.Sin(math.Mod(phase, 1) * math.Pi)
 		if int(phase)%2 == 0 {
 			foot = lb(Vec3{f.X * (18 + 62*k), f.Y * (18 + 62*k), -34 + 38*k})

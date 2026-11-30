@@ -51,7 +51,7 @@ func (w *World) drawHUD(dst *ebiten.Image, pn *painter) {
 		vector.FillRect(dst, float32(x), float32(y), float32(wd*max(0, min(1, frac))), float32(ht), c, false)
 	}
 	ebitenutil.DebugPrintAt(dst, "HP", int(x0), int(y0)-2)
-	bar(x0+24, y0, 250, 14, h.HP/MaxHP, colRed)
+	bar(x0+24, y0, 250, 14, h.HP/bal.Hero.MaxHP, colRed)
 
 	// Five energy bars; the power each one unlocks is labelled underneath.
 	ey := y0 + 28
@@ -67,7 +67,7 @@ func (w *World) drawHUD(dst *ebiten.Image, pn *painter) {
 	powers := []struct {
 		label string
 		cost  float64
-	}{{"Spc DIM", CostDimension}, {"2 MOM", CostMomentum}, {"3 SIZE", CostSize}, {"4 GRAV", CostForce}}
+	}{{"Spc DIM", bal.Powers.Dimension.Cost}, {"2 MOM", bal.Powers.Momentum.Cost}, {"3 SIZE", bal.Powers.Size.Cost}, {"4 GRAV", bal.Powers.Gravity.Cost}}
 	for i, p := range powers {
 		bx := x0 + 24 + float64(i)*52
 		ebitenutil.DebugPrintAt(dst, p.label, int(bx), int(ey)+18)
@@ -80,11 +80,11 @@ func (w *World) drawHUD(dst *ebiten.Image, pn *painter) {
 	uy := ey + 50
 	ebitenutil.DebugPrintAt(dst, "UL", int(x0), int(uy)-2)
 	uc := colMauve
-	if h.Ult >= MaxUlt {
+	if h.Ult >= bal.Hero.MaxUlt {
 		uc = mix(colMauve, colWhite, 0.5+0.5*float64(int(w.T*6)%2))
 	}
-	bar(x0+24, uy, 250, 14, h.Ult/MaxUlt, uc)
-	if h.Ult >= MaxUlt {
+	bar(x0+24, uy, 250, 14, h.Ult/bal.Hero.MaxUlt, uc)
+	if h.Ult >= bal.Hero.MaxUlt {
 		ebitenutil.DebugPrintAt(dst, "5: 4D SHIFT", int(x0)+24, int(uy)+18)
 	}
 
@@ -95,13 +95,15 @@ func (w *World) drawHUD(dst *ebiten.Image, pn *painter) {
 		ebitenutil.DebugPrintAt(dst, fmt.Sprintf("COMBO x%d", w.Combo), ScreenW-200, 60)
 	}
 
+	w.drawRoomHUD(dst)
+
 	if h.Phased {
 		msg := "DIMENSION SHIFT: " + h.Surf.String() + " - press Space to leave"
 		ebitenutil.DebugPrintAt(dst, msg, ScreenW/2-len(msg)*3, ScreenH-90)
-		bar(ScreenW/2-80, ScreenH-70, 160, 8, h.Energy/MaxEnergy, colSky)
+		bar(ScreenW/2-80, ScreenH-70, 160, 8, h.Energy/bal.Hero.MaxEnergy, colSky)
 	}
 	if w.TimeStop > 0 {
-		bar(ScreenW/2-120, ScreenH-70, 240, 8, w.TimeStop/blitzDur, colSky)
+		bar(ScreenW/2-120, ScreenH-70, 240, 8, w.TimeStop/bal.Powers.Time.Duration, colSky)
 		ebitenutil.DebugPrintAt(dst, "4D SHIFT - TIME IS STOPPED", ScreenW/2-78, ScreenH-90)
 	}
 

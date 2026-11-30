@@ -24,6 +24,8 @@ type World struct {
 	Floats  []*Floater
 	Shield  *Shield
 	Grav    *GravBall // the gravity shift's ball and field, nil otherwise
+	Key     *Key      // the key an elite dropped, lying in the room
+	HasKey  bool      // the hero holds this room's key
 
 	Room, Aura, Combo int
 	comboT            float64
@@ -36,11 +38,11 @@ type World struct {
 	flash   float64
 	flashC  [3]uint8
 
-	Banner  string
-	bannerT float64
-	clearT  float64
-	Over    bool
-	T       float64
+	Banner    string
+	bannerT   float64
+	doorShown bool // the "door unlocked" notice has been given
+	Over      bool
+	T         float64
 
 	checkpoint SaveData
 	shiftFx    shiftFx
@@ -68,9 +70,9 @@ func (w *World) load(sd SaveData) {
 	snd, cp := w.OnSound, w.OnCheckpoint
 	*w = World{Hero: newHero(), OnSound: snd, OnCheckpoint: cp}
 	if sd.Room > 0 {
-		w.Hero.HP = max(1, min(MaxHP, sd.HP))
-		w.Hero.Energy = max(0, min(MaxEnergy, sd.Energy))
-		w.Hero.Ult = max(0, min(MaxUlt, sd.Ult))
+		w.Hero.HP = max(1, min(bal.Hero.MaxHP, sd.HP))
+		w.Hero.Energy = max(0, min(bal.Hero.MaxEnergy, sd.Energy))
+		w.Hero.Ult = max(0, min(bal.Hero.MaxUlt, sd.Ult))
 		w.Aura = sd.Aura
 	}
 	w.startRoom(max(1, sd.Room))
@@ -140,45 +142,39 @@ func (w *World) Update(in Input) {
 		w.bannerT -= Dt
 	}
 
-	if len(w.Enemies) == 0 && !w.Over {
-		w.clearT += Dt
-		if w.clearT > 1.6 {
-			w.Hero.HP = min(MaxHP, w.Hero.HP+20)
-			w.Hero.Energy = min(MaxEnergy, w.Hero.Energy+1)
-			w.startRoom(w.Room + 1)
-		}
-	}
+	w.updateRoom()
 }
 
 func (w *World) startRoom(n int) {
 	w.Room = n
-	w.clearT = 0
+	w.Key, w.HasKey, w.doorShown = nil, false, false
 	w.Projs = nil
 	w.Shield = nil
 	w.Grav = nil
 	w.banner(fmt.Sprintf("ROOM %d", n), 1.5)
 
-	melee := 2 + n/2
-	ranged := n / 2
-	for melee+ranged > 9 {
-		melee--
-	}
-	hpScale := 1 + 0.08*float64(n-1)
-	spawn := func(k EnemyKind) {
+	// A few ordinary enemies and one elite that holds the key.
+	r := bal.Rooms
+	total := min(r.RegularMax, r.RegularBase+(n-1)/r.RegularPerRooms)
+	ranged := int(float64(total) * r.RangedShare)
+	melee := total - ranged
+	hpScale := 1 + r.HPScalePerRoom*float64(n-1)
+	spawn := func(mk func(at Vec3) *Enemy) {
 		for range 20 {
-			p := Vec3{60 + rand.Float64()*(RoomW-120), 60 + rand.Float64()*(RoomD-140), 0}
-			if p.Sub(w.Hero.Pos).FlatLen() > 300 {
-				w.Enemies = append(w.Enemies, newEnemy(k, p, hpScale))
+			p := Vec3{r.SpawnMargin + rand.Float64()*(RoomW-2*r.SpawnMargin), r.SpawnMargin + rand.Float64()*(RoomD-r.SpawnMargin-80), 0}
+			if p.Sub(w.Hero.Pos).FlatLen() > r.SpawnMinHeroDistance {
+				w.Enemies = append(w.Enemies, mk(p))
 				return
 			}
 		}
-		w.Enemies = append(w.Enemies, newEnemy(k, Vec3{X: 60, Y: 80}, hpScale))
+		w.Enemies = append(w.Enemies, mk(Vec3{X: r.SpawnMargin, Y: 80}))
 	}
+	spawn(func(at Vec3) *Enemy { return newElite(r.EliteOrder[(n-1)%len(r.EliteOrder)], at, hpScale) })
 	for range melee {
-		spawn(Melee)
+		spawn(func(at Vec3) *Enemy { return newEnemy(Melee, at, hpScale) })
 	}
 	for range ranged {
-		spawn(Ranged)
+		spawn(func(at Vec3) *Enemy { return newEnemy(Ranged, at, hpScale) })
 	}
 
 	h := w.Hero
@@ -282,16 +278,16 @@ func (w *World) attackers(k EnemyKind) int {
 // gain refills energy and the ult gauge. The ult cannot charge during the 4D shift.
 func (w *World) gain(energy, ult float64) {
 	h := w.Hero
-	h.Energy = min(MaxEnergy, h.Energy+energy)
+	h.Energy = min(bal.Hero.MaxEnergy, h.Energy+energy)
 	if w.TimeStop <= 0 {
-		h.Ult = min(MaxUlt, h.Ult+ult)
+		h.Ult = min(bal.Hero.MaxUlt, h.Ult+ult)
 	}
 }
 
 func (w *World) addAura(base float64) int {
 	w.Combo++
-	w.comboT = 2.5
-	n := int(base * (1 + float64(w.Combo)*0.1))
+	w.comboT = bal.Scoring.ComboWindow
+	n := int(base * (1 + float64(w.Combo)*bal.Scoring.ComboStep))
 	w.Aura += n
 	return n
 }
@@ -302,16 +298,25 @@ func (w *World) hitEnemy(e *Enemy, dmg float64, knock Vec3, stun float64) {
 	if e.dead || e.inWall() {
 		return
 	}
+	if e.el != nil {
+		var ok bool
+		if dmg, knock, stun, ok = e.el.absorb(w, e, dmg, knock, stun); !ok {
+			return
+		}
+	}
 	e.HP -= dmg
 	e.flash = 0.1
 	e.stun = max(e.stun, stun)
 	e.Vel = e.Vel.Add(knock)
 	w.burst(e.Center(), 6, colWhite, 220, 3)
-	n := w.addAura(8)
+	n := w.addAura(bal.Scoring.HitAura)
 	if e.HP <= 0 {
 		e.dead = true
+		if e.el != nil && e.el.hasKey {
+			w.dropKey(e.Pos)
+		}
 		w.burst(e.Center(), 24, colRed, 320, 4)
-		n += w.addAura(40)
+		n += w.addAura(bal.Scoring.KillAura)
 		w.shake = max(w.shake, 8)
 		w.hitstop = max(w.hitstop, 0.06)
 		w.sound(SndKill)
@@ -325,9 +330,9 @@ func (w *World) damageHero(dmg float64, from Vec3) {
 		return
 	}
 	h.HP -= dmg
-	h.invuln = 0.6
+	h.invuln = bal.Hero.HurtInvulnerability
 	if d := h.Pos.Sub(from).FlatNorm(); d != (Vec3{}) {
-		h.Pos = h.Pos.Add(d.Scale(26))
+		h.Pos = h.Pos.Add(d.Scale(bal.Hero.HurtKnockback))
 	}
 	w.Combo = 0
 	w.shake = 12
@@ -344,8 +349,8 @@ func (w *World) damageHero(dmg float64, from Vec3) {
 
 // dodged rewards the hero for an attack that would have landed while phased.
 func (w *World) dodged(at Vec3) {
-	w.gain(0.6, 12)
-	n := w.addAura(30)
+	w.gain(bal.Scoring.DodgeEnergy, bal.Scoring.DodgeUlt)
+	n := w.addAura(bal.Scoring.DodgeAura)
 	w.floatText(at.Add(Vec3{0, 0, 90}), fmt.Sprintf("DODGE +%d", n), colSky)
 	w.sound(SndDodge)
 }
@@ -363,8 +368,8 @@ func (w *World) flashWith(a float64, r, g, b uint8) {
 // RetryRoom reloads the current room from its checkpoint, with a little mercy.
 func (w *World) RetryRoom() {
 	sd := w.checkpoint
-	sd.HP = max(sd.HP, 60)
-	sd.Energy = max(sd.Energy, 2)
+	sd.HP = max(sd.HP, bal.World.RetryMinHP)
+	sd.Energy = max(sd.Energy, bal.World.RetryMinEnergy)
 	w.load(sd)
 }
 

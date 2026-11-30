@@ -19,9 +19,13 @@ import (
 //	GAMEOFF_SHOT="120:out.png;200:out2.png"      frame:path (exits after the last)
 //	GAMEOFF_MENU=1                                start at the main menu, not in a run
 //	GAMEOFF_ROOM=3                                start the run at that room
+//	GAMEOFF_ELITE=rocketeer                       swap the room's elite (duelist, rocketeer, gunner)
+//	GAMEOFF_BALANCE=balance.toml                  load a balance file instead of the built-in one
 //
 // Actions: left right up down kick throw dim mom size force (or grav) time fill
 // modifier (hold shift) ceil (hold Q) floor (hold E) pause
+// kill (every ordinary enemy) slay (everything, so the elite drops its key)
+// door (stand at the exit) key (stand on the dropped key)
 // and ui:up ui:down ui:left ui:right ui:select ui:back for the menus.
 var (
 	scriptEv = parseSpec(os.Getenv("GAMEOFF_SCRIPT"))
@@ -61,9 +65,12 @@ func debugStart(a *App) {
 	if debugActive() && os.Getenv("GAMEOFF_MENU") == "" {
 		sd := game.SaveData{}
 		if n, err := strconv.Atoi(os.Getenv("GAMEOFF_ROOM")); err == nil && n > 1 {
-			sd = game.SaveData{Room: n, HP: game.MaxHP, Energy: 3}
+			sd = game.SaveData{Room: n, HP: game.CurrentBalance().Hero.MaxHP, Energy: 3}
 		}
 		a.startRun(sd)
+		if k := os.Getenv("GAMEOFF_ELITE"); k != "" {
+			a.world.SwapElite(k)
+		}
 	}
 }
 
@@ -103,8 +110,23 @@ func debugUpdate(a *App, in *game.Input, ui *uiInput) {
 			in.SurfDown = true
 		case "fill":
 			if a.world != nil {
-				h := a.world.Hero
-				h.Energy, h.Ult = game.MaxEnergy, game.MaxUlt
+				a.world.Hero.Fill()
+			}
+		case "kill":
+			if a.world != nil {
+				a.world.Slay(false)
+			}
+		case "slay":
+			if a.world != nil {
+				a.world.Slay(true)
+			}
+		case "door":
+			if a.world != nil {
+				a.world.Teleport(game.DoorX(), 30)
+			}
+		case "key":
+			if a.world != nil && a.world.Key != nil {
+				a.world.Teleport(a.world.Key.Pos.X, a.world.Key.Pos.Y)
 			}
 		case "pause":
 			if a.scene == scPlay {

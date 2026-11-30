@@ -10,7 +10,7 @@ func shieldArena() (*World, *Enemy) {
 	w, e := arena(Melee)
 	e.HP, e.MaxHP, e.cd = 500, 500, 99
 	w.Hero.Facing = Vec3{X: 1}
-	w.Hero.Energy = MaxEnergy
+	w.Hero.Energy = bal.Hero.MaxEnergy
 	e.Pos = Vec3{X: w.Hero.Pos.X + 330, Y: w.Hero.Pos.Y}
 	step(w, 1, Input{Size: true})
 	step(w, 20, Input{}) // let the shield finish growing
@@ -82,7 +82,7 @@ func TestMomentumWithoutDirectionThrowsCoinAwayFromHero(t *testing.T) {
 func TestMomentumWithNoShieldStillCasts(t *testing.T) {
 	w, e := arena(Melee)
 	e.cd = 99
-	w.Hero.Energy = MaxEnergy
+	w.Hero.Energy = bal.Hero.MaxEnergy
 	step(w, 1, Input{Momentum: true, MoveX: 1})
 	if w.Hero.MomentumT <= 0 || w.Shield != nil {
 		t.Fatal("momentum shift should work with no coin out")
@@ -101,7 +101,7 @@ func blitzArena(n int) (*World, []*Enemy) {
 		es = append(es, e)
 	}
 	w.Enemies = es
-	w.Hero.Ult = MaxUlt
+	w.Hero.Ult = bal.Hero.MaxUlt
 	return w, es
 }
 
@@ -182,11 +182,11 @@ func TestTimeShiftBlastPushesEnemiesAwayFromTheHero(t *testing.T) {
 func TestTimeShiftNeedsATargetAndAFullGauge(t *testing.T) {
 	w, _ := blitzArena(0)
 	step(w, 1, Input{Time: true})
-	if w.TimeStop > 0 || w.Hero.Ult != MaxUlt {
+	if w.TimeStop > 0 || w.Hero.Ult != bal.Hero.MaxUlt {
 		t.Fatal("with no enemies the ult must not be spent")
 	}
 	w, _ = blitzArena(2)
-	w.Hero.Ult = MaxUlt - 1
+	w.Hero.Ult = bal.Hero.MaxUlt - 1
 	step(w, 1, Input{Time: true})
 	if w.TimeStop > 0 {
 		t.Fatal("the gauge must be full")
@@ -195,7 +195,7 @@ func TestTimeShiftNeedsATargetAndAFullGauge(t *testing.T) {
 
 func TestTimeShiftFromInsideASurface(t *testing.T) {
 	w, es := blitzArena(2)
-	w.Hero.Energy = MaxEnergy
+	w.Hero.Energy = bal.Hero.MaxEnergy
 	step(w, 1, Input{Dimension: true})
 	if !w.Hero.Phased {
 		t.Fatal("setup: hero should be phased")
@@ -236,8 +236,8 @@ func TestMeleeAttackNeverLandsBeforeMinWindup(t *testing.T) {
 			if start < 0 {
 				t.Fatal("hit without any wind-up")
 			}
-			if got := float64(f-start) * Dt; got < minWindup-Dt {
-				t.Fatalf("the attack landed %.2fs after the wind-up began, need at least %.2fs", got, minWindup)
+			if got := float64(f-start) * Dt; got < bal.Enemies.Common.MinWindup-Dt {
+				t.Fatalf("the attack landed %.2fs after the wind-up began, need at least %.2fs", got, bal.Enemies.Common.MinWindup)
 			}
 			return
 		}
@@ -258,8 +258,8 @@ func TestRangedShotNeverFiresBeforeMinWindup(t *testing.T) {
 			if start < 0 {
 				t.Fatal("fired without any wind-up")
 			}
-			if got := float64(f-start) * Dt; got < minWindup-Dt {
-				t.Fatalf("fired %.2fs after the wind-up began, need at least %.2fs", got, minWindup)
+			if got := float64(f-start) * Dt; got < bal.Enemies.Common.MinWindup-Dt {
+				t.Fatalf("fired %.2fs after the wind-up began, need at least %.2fs", got, bal.Enemies.Common.MinWindup)
 			}
 			return
 		}
@@ -268,7 +268,7 @@ func TestRangedShotNeverFiresBeforeMinWindup(t *testing.T) {
 }
 
 func TestWindupsAreAtLeastTheMinimum(t *testing.T) {
-	if meleeWindup < minWindup || rangedWindup < minWindup {
+	if bal.Enemies.Melee.Windup < bal.Enemies.Common.MinWindup || bal.Enemies.Ranged.Windup < bal.Enemies.Common.MinWindup {
 		t.Fatal("the tuned wind-ups must not be below the minimum")
 	}
 }
@@ -299,8 +299,8 @@ func TestEnemiesDoNotAllAttackAtOnce(t *testing.T) {
 		w.Enemies = append(w.Enemies, e)
 	}
 	step(w, 1, Input{})
-	if n := w.attackers(Melee); n != maxAttackers {
-		t.Fatalf("expected %d melee enemies winding up at once, got %d", maxAttackers, n)
+	if n := w.attackers(Melee); n != bal.Enemies.Common.MaxAttackers {
+		t.Fatalf("expected %d melee enemies winding up at once, got %d", bal.Enemies.Common.MaxAttackers, n)
 	}
 }
 
@@ -331,7 +331,7 @@ func TestRangedAimLocksBeforeFiring(t *testing.T) {
 		}
 		w.Update(Input{})
 	}
-	for i := 0; e.timer > aimLockTime/2; i++ {
+	for i := 0; e.timer > bal.Enemies.Ranged.AimLock/2; i++ {
 		if i > 60 {
 			t.Fatal("wind-up never reached the aim lock")
 		}

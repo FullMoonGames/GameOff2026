@@ -53,7 +53,7 @@ func (w *World) updateFX() {
 		if p.Life <= 0 {
 			continue
 		}
-		p.Vel.Z -= Gravity * 0.5 * p.Grav * Dt
+		p.Vel.Z -= bal.World.Gravity * 0.5 * p.Grav * Dt
 		p.Pos = p.Pos.Add(p.Vel.Scale(Dt))
 		if p.Pos.Z < 0 {
 			p.Pos.Z, p.Vel.Z = 0, -p.Vel.Z*0.3
