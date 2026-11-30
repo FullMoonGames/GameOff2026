@@ -41,6 +41,12 @@ const (
 	// Speed below which a landing does no damage.
 	impactThreshold = 250.0
 
+	// A momentum shift throws enemies away from the hero. They decelerate on
+	// their own, and only damage from a crash counts.
+	momentumThrow = 900.0
+	crashMin      = 200.0 // below this speed a bump is just a bump
+	thrownMin     = 140.0 // a thrown enemy is a normal enemy again once it slows below this
+
 	// Dimension shift on an enemy: sucked in, carried along the surface by the
 	// momentum it had, then fired back out.
 	enemyPhaseBlend = 0.25
@@ -81,6 +87,10 @@ type Enemy struct {
 	ejected   bool
 	ejectLeft float64
 	victims   map[*Enemy]bool
+
+	// Thrown by a momentum shift: it slides away and slows down on its own, and
+	// is only hurt (and only hurts others) if it crashes into something.
+	thrown bool
 
 	Walk   float64
 	strafe float64
@@ -154,6 +164,9 @@ func (e *Enemy) Update(w *World, dt float64) {
 		}
 	}
 	e.physics(w, dt)
+	if e.thrown {
+		e.updateThrown(w)
+	}
 }
 
 func (e *Enemy) physics(w *World, dt float64) {
@@ -203,6 +216,7 @@ func (e *Enemy) physics(w *World, dt float64) {
 
 	e.Pos.X += e.Vel.X * dt
 	e.Pos.Y += e.Vel.Y * dt
+	vx, vy := e.Vel.X, e.Vel.Y
 	if e.Pos.X < e.Radius {
 		e.Pos.X, e.Vel.X = e.Radius, max(0, e.Vel.X)
 	} else if e.Pos.X > RoomW-e.Radius {
@@ -212,6 +226,13 @@ func (e *Enemy) physics(w *World, dt float64) {
 		e.Pos.Y, e.Vel.Y = e.Radius, max(0, e.Vel.Y)
 	} else if e.Pos.Y > RoomD-e.Radius {
 		e.Pos.Y, e.Vel.Y = RoomD-e.Radius, min(0, e.Vel.Y)
+	}
+	// A thrown enemy that runs into the room crashes: that is the only way it takes damage.
+	if e.thrown {
+		if hit := math.Hypot(vx-e.Vel.X, vy-e.Vel.Y); hit >= crashMin {
+			e.crash(w, hit, "WALL")
+			e.thrown, e.victims = false, nil
+		}
 	}
 }
 
@@ -360,6 +381,67 @@ func (e *Enemy) updateEjected(w *World, dt float64) {
 		}
 		// Out of time without hitting anything: keep the momentum and let
 		// the normal deceleration bleed it off.
+	}
+}
+
+// throwAway is a momentum shift on an enemy: it is flung opposite to the way it
+// faces (it faces the hero), cancelling whatever it was doing. It then slows by
+// the usual deceleration; it is only damaged if it crashes into something.
+func (e *Enemy) throwAway(w *World, from Vec3) {
+	dir := e.Pos.Sub(from).FlatNorm()
+	if dir == (Vec3{}) {
+		dir = w.Hero.Facing
+	}
+	e.state, e.cd = stChase, 0.5
+	e.Vel = Vec3{dir.X * momentumThrow, dir.Y * momentumThrow, 120}
+	e.stun = max(e.stun, 0.9)
+	e.thrown = true
+	e.victims = map[*Enemy]bool{}
+	w.floatText(e.Pos.Add(Vec3{0, 0, e.Height + 24}), "THROWN", colTeal)
+}
+
+// crash hurts an enemy that ran into something at speed.
+func (e *Enemy) crash(w *World, speed float64, what string) {
+	e.stun = max(e.stun, 1.0)
+	w.shake = max(w.shake, 7)
+	w.ring(e.Pos, 10, colPeach, 200, 3)
+	w.sound(SndSlam)
+	w.hitEnemy(e, min(40, 8+0.03*speed), Vec3{}, 1.0)
+	n := w.addAura(30)
+	w.floatText(e.Pos.Add(Vec3{0, 0, e.Height + 36}), what+" +"+itoa(n), colPeach)
+}
+
+// updateThrown watches a thrown enemy for crashes with other enemies. The ones
+// it hits become thrown bodies themselves, so a throw can chain through a crowd.
+func (e *Enemy) updateThrown(w *World) {
+	speed := e.Vel.FlatLen()
+	if speed < thrownMin {
+		e.thrown, e.victims = false, nil
+		return
+	}
+	dir := e.Vel.FlatNorm()
+	for _, o := range w.Enemies {
+		if o == e || o.dead || o.inWall() || o.ejected || e.victims[o] {
+			continue
+		}
+		d := o.Pos.Sub(e.Pos)
+		if d.FlatLen() > e.Radius+o.Radius+8 || math.Abs(d.Z) > 80 {
+			continue
+		}
+		e.victims[o] = true
+		w.hitEnemy(o, min(45, 12+0.03*speed), Vec3{dir.X * speed * 0.7, dir.Y * speed * 0.7, 80}, 0.9)
+		o.thrown = true
+		o.victims = map[*Enemy]bool{e: true}
+		n := w.addAura(60)
+		w.floatText(o.Pos.Add(Vec3{0, 0, o.Height + 36}), "CRASH +"+itoa(n), colPeach)
+		w.hitEnemy(e, 6, Vec3{}, 0.9) // the thrower is hurt too, and stopped short
+		e.Vel = e.Vel.Scale(0.35)
+		w.hitstop = max(w.hitstop, 0.06)
+		w.shake = max(w.shake, 8)
+		w.sound(SndSlam)
+		if e.dead {
+			return
+		}
 	}
 }
 

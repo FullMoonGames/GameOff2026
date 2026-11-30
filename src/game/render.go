@@ -329,6 +329,10 @@ func (pn *painter) figure(f figureSpec) {
 // flatFigure draws a body pressed flat into a surface. The silhouette is built
 // in the surface's own plane, so it lies correctly on walls, floor or ceiling.
 func (pn *painter) flatFigure(s Surface, pos, facing Vec3, h float64, c color.RGBA, a, walk float64) {
+	if s == SurfLeft || s == SurfRight {
+		pn.flatFigureFaceOn(s, pos, h, c, a, walk)
+		return
+	}
 	o, eu, ev := s.frame(pos, facing, h)
 	at := func(u, v float64) Vec3 { return o.Add(eu.Scale(u * h)).Add(ev.Scale(v * h)) }
 	sw := math.Sin(walk) * 0.05
@@ -536,11 +540,8 @@ func (pn *painter) projectile(p *Projectile) {
 		return
 	}
 	c := p.Kind.color()
-	if p.Slowed {
-		c = colSky
-	}
-	if p.Inert {
-		c = mix(c, colSurface, 0.7)
+	if p.Reflected {
+		c = colTeal
 	}
 	c = pn.drain(c)
 	if p.Pos.Z > 4 {
@@ -562,15 +563,9 @@ func (pn *painter) projectile(p *Projectile) {
 		vector.StrokeCircle(pn.dst, x, y, 9*sf, 1, alpha(colWhite, 0.5), true)
 	default:
 		// Enemy bullet: a stretched tracer, shorter once slowed.
-		if !p.Inert {
-			l := 34.0
-			if p.Slowed {
-				l = 10
-			}
-			x2, y2, _ := pn.cam.project(p.Pos.Sub(p.Vel.Norm().Scale(l)))
-			vector.StrokeLine(pn.dst, x2, y2, x, y, 9*sf, alpha(c, 0.3), true)
-			vector.StrokeLine(pn.dst, x2, y2, x, y, 4*sf, c, true)
-		}
+		x2, y2, _ := pn.cam.project(p.Pos.Sub(p.Vel.Norm().Scale(34)))
+		vector.StrokeLine(pn.dst, x2, y2, x, y, 9*sf, alpha(c, 0.3), true)
+		vector.StrokeLine(pn.dst, x2, y2, x, y, 4*sf, c, true)
 		vector.FillCircle(pn.dst, x, y, 5.5*sf, c, true)
 		vector.FillCircle(pn.dst, x, y, 2.5*sf, colWhite, true)
 	}
@@ -581,38 +576,42 @@ func (pn *painter) projectile(p *Projectile) {
 	}
 }
 
+// shield draws the coin as a real disc with a thickness, so how it is turned
+// shows in its shape: a round face when it faces the camera, a thin sliver
+// edge-on, a flat ellipse when it lies down. An inner ring and a shine mark the
+// face it presents.
 func (pn *painter) shield(s *Shield) {
-	cy := s.R * 1.2
-	x, y, sc := pn.cam.project(Vec3{s.Pos.X, s.Pos.Y, cy})
-	sf := float32(sc)
 	a := min(1, s.Life/0.5)
+	c := s.center()
+	u, v := s.basis()
 	if sp := s.Vel.FlatLen(); sp > shieldMoving {
-		tail := s.Pos.Sub(s.Vel.FlatNorm().Scale(40 + sp*0.12))
-		x2, y2, _ := pn.cam.project(Vec3{tail.X, tail.Y, cy})
-		vector.StrokeLine(pn.dst, x2, y2, x, y, 40*sf, alpha(colYellow, 0.25*a), true)
-		vector.StrokeLine(pn.dst, x2, y2, x, y, 14*sf, alpha(colWhite, 0.4*a), true)
+		tail := c.Sub(s.Vel.FlatNorm().Scale(40 + sp*0.12))
+		pn.line(tail, c, 40*float32(persp(c.Y)), alpha(colYellow, 0.25*a))
+		pn.line(tail, c, 14*float32(persp(c.Y)), alpha(colWhite, 0.4*a))
 	}
-	rx, ry := float32(s.R)*0.8*sf, float32(s.R)*1.2*sf
-	var path vector.Path
-	const n = 36
-	for i := range n {
-		ang := float64(i) / n * 2 * math.Pi
-		px, py := x+float32(math.Cos(ang))*rx, y+float32(math.Sin(ang))*ry
-		if i == 0 {
-			path.MoveTo(px, py)
-		} else {
-			path.LineTo(px, py)
+	const n = 32
+	ring := func(off, r float64) []Vec3 {
+		ps := make([]Vec3, n)
+		for i := range ps {
+			ang := float64(i) / n * 2 * math.Pi
+			ps[i] = c.Add(s.Normal.Scale(off)).Add(u.Scale(math.Cos(ang) * r)).Add(v.Scale(math.Sin(ang) * r))
 		}
+		return ps
 	}
-	path.Close()
-	var cs ebiten.ColorScale
-	cs.ScaleWithColor(alpha(colYellow, 0.85*a))
-	vector.FillPath(pn.dst, &path, &vector.FillOptions{}, &vector.DrawPathOptions{AntiAlias: true, ColorScale: cs})
-	// Rim and shine so it reads as a coin.
-	var rim ebiten.ColorScale
-	rim.ScaleWithColor(alpha(colPeach, a))
-	vector.StrokePath(pn.dst, &path, &vector.StrokeOptions{Width: 6 * sf}, &vector.DrawPathOptions{AntiAlias: true, ColorScale: rim})
-	vector.StrokeLine(pn.dst, x-rx*0.45, y-ry*0.35, x-rx*0.1, y-ry*0.7, 4*sf, alpha(colWhite, 0.7*a), true)
+	back, front := ring(-shieldHalfThick, s.R), ring(shieldHalfThick, s.R)
+	pn.poly(alpha(colPeach, 0.8*a), back...)
+	for i := 0; i < n; i += 2 { // the edge of the coin between its two faces
+		pn.line(back[i], front[i], 5, alpha(colPeach, a))
+	}
+	pn.poly(alpha(colYellow, 0.85*a), front...)
+	inner := ring(shieldHalfThick+0.5, s.R*0.62)
+	for i := range n {
+		pn.line(front[i], front[(i+1)%n], 4, alpha(colPeach, a))
+		pn.line(inner[i], inner[(i+1)%n], 2, alpha(colPeach, 0.8*a))
+	}
+	// Shine on the upper-left of the face.
+	pn.line(c.Add(s.Normal.Scale(shieldHalfThick+1)).Add(u.Scale(-s.R*0.5)).Add(v.Scale(s.R*0.3)),
+		c.Add(s.Normal.Scale(shieldHalfThick+1)).Add(u.Scale(-s.R*0.2)).Add(v.Scale(s.R*0.62)), 4, alpha(colWhite, 0.7*a))
 }
 
 func (pn *painter) particle(p *Particle) {
@@ -661,8 +660,8 @@ func (pn *painter) shiftCone(w *World) {
 		p := fx.pos.Add(f.Scale(fwd)).Add(perp.Scale(lat))
 		return Vec3{max(0, min(RoomW, p.X)), max(0, min(RoomD, p.Y)), 0.5} // keep it on the floor
 	}
-	near, far := -30.0, shiftRange
-	ps := []Vec3{at(near, -70), at(near, 70), at(far, 70+0.65*far), at(far, -(70 + 0.65*far))}
+	near, far := shiftNear, shiftRange
+	ps := []Vec3{at(near, -shiftHalfWidth(0)), at(near, shiftHalfWidth(0)), at(far, shiftHalfWidth(far)), at(far, -shiftHalfWidth(far))}
 	pn.poly(alpha(colSky, 0.18*k), ps[0], ps[1], ps[2], ps[3])
 	pn.line(ps[0], ps[3], 2, alpha(colSky, 0.7*k))
 	pn.line(ps[1], ps[2], 2, alpha(colSky, 0.7*k))
@@ -726,4 +725,40 @@ func (pn *painter) blitzClone(b *Blitz, i int, c blitzClone) {
 	pn.shadow(c.at, 16)
 	pn.figure(figureSpec{pos: c.at, height: 80 * (0.6 + 0.4*grow), facing: f, body: colSky, trim: colWhite,
 		squash: 0.3 + 0.7*grow, scarf: true, t: b.age * 5, lean: lean, handA: a, handB: bb, foot: foot})
+}
+
+// flatFigureFaceOn draws a body pressed into a side wall as a flat cut-out
+// facing the camera, at the wall's scale. Seen edge-on the wall would squash the
+// silhouette to a sliver and make sliding along it read as walking into the
+// screen; drawn like this it reads as a flat figure moving across a surface.
+func (pn *painter) flatFigureFaceOn(s Surface, pos Vec3, h float64, c color.RGBA, a, walk float64) {
+	o, _, _ := s.frame(pos, Vec3{}, h)
+	ox, oy, sc := pn.cam.project(o)
+	k := float32(h * sc)
+	at := func(u, v float64) (float32, float32) { return ox + float32(u)*k, oy - float32(v)*k }
+	sw := math.Sin(walk) * 0.05
+	segs := [][4]float64{
+		{0, 0.42, 0, 0.80},
+		{0, 0.42, -0.08 + sw, 0},
+		{0, 0.42, 0.08 - sw, 0},
+		{0, 0.78, -0.17, 0.52},
+		{0, 0.78, 0.17, 0.52},
+	}
+	c = pn.drain(c)
+	stroke := func(wd float32, col color.RGBA) {
+		for _, sg := range segs {
+			x0, y0 := at(sg[0], sg[1])
+			x1, y1 := at(sg[2], sg[3])
+			vector.StrokeLine(pn.dst, x0, y0, x1, y1, wd, col, true)
+		}
+	}
+	hx, hy := at(0, 0.94)
+	hr := float32(0.11) * k
+	stroke(11, alpha(c, 0.25*a))
+	vector.FillCircle(pn.dst, hx, hy, hr*1.4, alpha(c, 0.25*a), true)
+	stroke(5, alpha(c, a))
+	x0, y0 := at(0, 0.42)
+	x1, y1 := at(0, 0.80)
+	vector.StrokeLine(pn.dst, x0, y0, x1, y1, 10, alpha(c, a), true)
+	vector.FillCircle(pn.dst, hx, hy, hr, alpha(c, a), true)
 }

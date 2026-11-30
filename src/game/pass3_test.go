@@ -25,9 +25,6 @@ func TestMomentumPlusDirectionPushesShield(t *testing.T) {
 	if w.Shield == nil || w.Shield.Vel.X <= 0 {
 		t.Fatalf("shield should be moving right, got %+v", w.Shield)
 	}
-	if w.Hero.MomentumT > 0 {
-		t.Fatal("pushing the shield replaces the usual momentum shift")
-	}
 	step(w, 60, Input{})
 	if e.HP >= hp {
 		t.Fatalf("an enemy hit by the moving shield should take damage: hp %.1f", e.HP)
@@ -73,24 +70,22 @@ func TestShieldPushAndStopsAtWall(t *testing.T) {
 	}
 }
 
-func TestMomentumWithoutDirectionIsTheUsualShift(t *testing.T) {
+// With no direction held the coin is thrown away from the hero.
+func TestMomentumWithoutDirectionThrowsCoinAwayFromHero(t *testing.T) {
 	w, _ := shieldArena()
 	step(w, 1, Input{Momentum: true})
-	if w.Hero.MomentumT <= 0 {
-		t.Fatal("no direction held: the normal momentum shift should fire")
-	}
-	if w.Shield.Vel != (Vec3{}) {
-		t.Fatal("the shield should stay put")
+	if w.Shield.Vel.X <= 0 || abs(w.Shield.Vel.Y) > 1 {
+		t.Fatalf("the coin sits ahead of the hero (to the right); it should be thrown right, got %+v", w.Shield.Vel)
 	}
 }
 
-func TestMomentumWithDirectionButNoShieldIsTheUsualShift(t *testing.T) {
+func TestMomentumWithNoShieldStillCasts(t *testing.T) {
 	w, e := arena(Melee)
 	e.cd = 99
 	w.Hero.Energy = MaxEnergy
 	step(w, 1, Input{Momentum: true, MoveX: 1})
-	if w.Hero.MomentumT <= 0 {
-		t.Fatal("with no shield out the direction is just movement")
+	if w.Hero.MomentumT <= 0 || w.Shield != nil {
+		t.Fatal("momentum shift should work with no coin out")
 	}
 }
 

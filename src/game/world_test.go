@@ -291,22 +291,6 @@ func TestSoundEvents(t *testing.T) {
 	}
 }
 
-func TestMomentumShiftDropsIncomingBullets(t *testing.T) {
-	w, _ := arena(Ranged)
-	w.Enemies = nil
-	b := newBullet(Vec3{X: 100, Y: 100, Z: 80}, Vec3{X: 1}, 330, 8)
-	w.Projs = []*Projectile{b}
-	w.Hero.Energy = 2
-	step(w, 1, Input{Momentum: true})
-	step(w, 120, Input{})
-	if !b.Inert && b.Life > 0 {
-		t.Fatal("slowed bullet should fall and go inert")
-	}
-	if b.Pos.Z != 0 && b.Life > 0 {
-		t.Fatalf("bullet should be on the floor, z=%.1f", b.Pos.Z)
-	}
-}
-
 func TestShieldBlocksBullets(t *testing.T) {
 	w, _ := arena(Ranged)
 	w.Enemies = nil
