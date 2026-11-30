@@ -4,6 +4,7 @@ import (
 	"image/color"
 	"math"
 	"math/rand/v2"
+	"strconv"
 )
 
 type Particle struct {
@@ -77,3 +78,5 @@ func (w *World) updateFX() {
 	}
 	w.flash = max(0, w.flash-Dt*1.5)
 }
+
+func itoa(n int) string { return strconv.Itoa(n) }

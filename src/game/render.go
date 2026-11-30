@@ -91,13 +91,27 @@ func (pn *painter) shadow(p Vec3, r float64) {
 	pn.floorCircle(Vec3{p.X, p.Y, 0}, r, alpha(color.RGBA{0, 0, 0, 255}, a))
 }
 
-func (w *World) Draw(dst *ebiten.Image) {
+func (w *World) newPainter(dst *ebiten.Image) *painter {
 	cam := &camera{}
 	if w.shake > 0 {
 		cam.ox = (rand.Float64()*2 - 1) * w.shake
 		cam.oy = (rand.Float64()*2 - 1) * w.shake
 	}
-	pn := &painter{dst: dst, cam: cam, player: w.Hero, frozen: w.TimeStop > 0}
+	return &painter{dst: dst, cam: cam, player: w.Hero, frozen: w.TimeStop > 0}
+}
+
+// DrawBackdrop draws just the empty room with a slow sway, for the menus.
+func (w *World) DrawBackdrop(dst *ebiten.Image, t float64) {
+	pn := w.newPainter(dst)
+	pn.cam.ox = math.Sin(t*0.4) * 14
+	pn.cam.oy = math.Cos(t*0.3) * 6
+	dst.Fill(colBase)
+	pn.room(w)
+	vector.FillRect(dst, 0, 0, ScreenW, ScreenH, alpha(colBase, 0.55), false)
+}
+
+func (w *World) Draw(dst *ebiten.Image) {
+	pn := w.newPainter(dst)
 	dst.Fill(colBase)
 	pn.room(w)
 
@@ -109,10 +123,9 @@ func (w *World) Draw(dst *ebiten.Image) {
 	add := func(y float64, fn func()) { items = append(items, item{y, fn}) }
 
 	h := w.Hero
-	hy := h.Pos.Y * (1 - h.PhaseT) // sinks into the back wall (y = 0)
-	add(hy, func() { pn.hero(h) })
+	add(h.drawPos().Y, func() { pn.hero(h) })
 	for _, e := range w.Enemies {
-		add(e.Pos.Y, func() { pn.enemy(e) })
+		add(e.drawPos().Y, func() { pn.enemy(e) })
 	}
 	for _, p := range w.Projs {
 		add(p.Pos.Y, func() { pn.projectile(p) })
@@ -185,37 +198,58 @@ func (pn *painter) room(w *World) {
 		}
 	}
 
-	// Dimension shift lights the wall the hero is sinking into.
-	if h.PhaseT > 0 {
-		t := h.PhaseT
-		pn.poly(alpha(colSky, 0.10*t), V(0, 0, 0), V(RoomW, 0, 0), V(RoomW, 0, RoomH), V(0, 0, RoomH))
-		for x := 0.0; x <= RoomW; x += 50 {
-			pn.line(V(x, 0, 0), V(x, 0, RoomH), 1, alpha(colSky, 0.35*t))
-		}
-		for z := 0.0; z <= RoomH; z += 40 {
-			pn.line(V(0, 0, z), V(RoomW, 0, z), 1, alpha(colSky, 0.35*t))
+	// Dimension shift lights up whichever surface a body is sinking into.
+	if h.PhaseT > 0 && h.Surf != SurfNone {
+		pn.surfaceGlow(h.Surf, h.PhaseT, colSky)
+	}
+	for _, e := range w.Enemies {
+		if e.inWall() {
+			pn.surfaceGlow(e.surf, 0.7*e.phaseT, colPeach)
 		}
 	}
 }
 
+func (pn *painter) surfaceGlow(s Surface, t float64, c color.RGBA) {
+	q := s.corners()
+	pn.poly(alpha(c, 0.10*t), q[0], q[1], q[2], q[3])
+	const n = 10
+	for i := 0; i <= n; i++ {
+		f := float64(i) / n
+		pn.line(q[0].Lerp(q[1], f), q[3].Lerp(q[2], f), 1, alpha(c, 0.35*t))
+		pn.line(q[0].Lerp(q[3], f), q[1].Lerp(q[2], f), 1, alpha(c, 0.35*t))
+	}
+}
+
+// limb overrides a default hanging arm or leg with a pose.
+type limb struct {
+	set bool
+	off Vec3 // world-space offset from the joint (shoulder or hip)
+}
+
+func lb(v Vec3) limb { return limb{true, v} }
+
 type figureSpec struct {
-	pos        Vec3
-	height     float64
-	facing     Vec3
-	walk       float64
-	body, trim color.RGBA
-	squash     float64
-	flash      float64
-	scarf      bool
-	t          float64
-	lean       float64
+	pos          Vec3
+	height       float64
+	facing       Vec3
+	walk         float64
+	body, trim   color.RGBA
+	squash       float64
+	flash        float64
+	scarf        bool
+	t            float64
+	lean         float64 // screen pixels at scale 1
+	handA, handB limb    // arm poses; A is the near arm
+	foot         limb    // kicking leg
+	gun          bool    // draw a pistol in handA
 }
 
 func (pn *painter) figure(f figureSpec) {
 	body, trim := pn.drain(f.body), pn.drain(f.trim)
 	leg := pn.drain(colSurface)
+	skin := pn.drain(colSkin)
 	if f.flash > 0 {
-		body, trim, leg = colWhite, colWhite, colWhite
+		body, trim, leg, skin = colWhite, colWhite, colWhite, colWhite
 	}
 	x, y, s := pn.cam.project(f.pos)
 	sf, sq := float32(s), float32(f.squash)
@@ -224,86 +258,153 @@ func (pn *painter) figure(f figureSpec) {
 	headY := y - float32(f.height*0.94)*sf
 	sw := float32(math.Sin(f.walk)) * 6 * sf
 	lean := float32(f.lean) * sf
+	hipW := f.pos.Add(Vec3{0, 0, f.height * 0.42})
+	shW := f.pos.Add(Vec3{0, 0, f.height * 0.80})
 
-	vector.StrokeLine(pn.dst, x-4*sf*sq, hipY, x-4*sf*sq+sw, y, 6*sf, leg, true)
-	vector.StrokeLine(pn.dst, x+4*sf*sq, hipY, x+4*sf*sq-sw, y, 6*sf, leg, true)
-	vector.StrokeLine(pn.dst, x, hipY, x+lean, shY, 17*sf*sq, body, true)
+	// Legs. One may be swung out as a kick.
+	vector.StrokeLine(pn.dst, x-4*sf*sq+lean*0.4, hipY, x-4*sf*sq+sw, y, 6*sf, leg, true)
+	fx, fy := x+4*sf*sq-sw, y
+	if f.foot.set {
+		px, py, _ := pn.cam.project(hipW.Add(f.foot.off))
+		fx, fy = px+lean*0.4, py
+	}
+	vector.StrokeLine(pn.dst, x+4*sf*sq+lean*0.4, hipY, fx, fy, 6*sf, leg, true)
+	if f.foot.set {
+		vector.FillCircle(pn.dst, fx, fy, 4*sf, trim, true)
+	}
+
+	// Torso.
+	vector.StrokeLine(pn.dst, x+lean*0.4, hipY, x+lean, shY, 17*sf*sq, body, true)
 	vector.StrokeLine(pn.dst, x-6*sf*sq+lean, shY+3*sf, x+6*sf*sq+lean, shY+3*sf, 3*sf, trim, true)
 	vector.StrokeLine(pn.dst, x, hipY-2*sf, x+lean*0.4, hipY-2*sf, 17*sf*sq, trim, true)
 
-	hs := 9 * sf * (0.5 + 0.5*sq)
-	hx := x + lean*1.2
-	skin := pn.drain(colSkin)
-	if f.flash > 0 {
-		skin = colWhite
+	// Arms: default is a walking swing, a limb pose replaces it.
+	arm := func(side float32, l limb, swing float32) (float32, float32, float32, float32) {
+		sx, sy := x+side*8*sf*sq+lean, shY+4*sf
+		hx, hy := sx+side*3*sf*sq+swing, sy+22*sf
+		if l.set {
+			px, py, _ := pn.cam.project(shW.Add(l.off))
+			hx, hy = px+lean, py
+		}
+		vector.StrokeLine(pn.dst, sx, sy, hx, hy, 5*sf, trim, true)
+		vector.FillCircle(pn.dst, hx, hy, 3.5*sf, skin, true)
+		return sx, sy, hx, hy
 	}
-	vector.FillCircle(pn.dst, hx, headY, hs, skin, true)
-	// Eyes look where the figure faces.
+	arm(-1, f.handB, -sw*0.8)
+	sx, sy, hx, hy := arm(1, f.handA, sw*0.8)
+	if f.gun && f.handA.set {
+		dx, dy := hx-sx, hy-sy
+		if l := float32(math.Hypot(float64(dx), float64(dy))); l > 0 {
+			dx, dy = dx/l, dy/l
+		}
+		vector.StrokeLine(pn.dst, hx, hy, hx+dx*16*sf, hy+dy*16*sf, 4*sf, pn.drain(colBase), true)
+		vector.StrokeLine(pn.dst, hx, hy, hx+dx*7*sf, hy+dy*7*sf, 5*sf, pn.drain(colSurface), true)
+	}
+
+	// Head; eyes look where the figure faces.
+	hs := 9 * sf * (0.5 + 0.5*sq)
+	hxp := x + lean*1.2
+	vector.FillCircle(pn.dst, hxp, headY, hs, skin, true)
 	ex, ey := float32(f.facing.X)*3*sf, float32(f.facing.Y)*2*sf
-	vector.FillCircle(pn.dst, hx+ex-2*sf, headY+ey, 1.4*sf, colBase, true)
-	vector.FillCircle(pn.dst, hx+ex+2*sf, headY+ey, 1.4*sf, colBase, true)
+	vector.FillCircle(pn.dst, hxp+ex-2*sf, headY+ey, 1.4*sf, colBase, true)
+	vector.FillCircle(pn.dst, hxp+ex+2*sf, headY+ey, 1.4*sf, colBase, true)
 
 	if f.scarf {
-		fx := -float32(f.facing.X) * 14 * sf
+		sx := -float32(f.facing.X) * 14 * sf
 		wave := float32(math.Sin(f.t*9)) * 3 * sf
-		vector.StrokeLine(pn.dst, x, shY+2*sf, x+fx+wave, shY+8*sf, 4*sf, trim, true)
-		vector.StrokeLine(pn.dst, x+fx+wave, shY+8*sf, x+fx*1.7-wave, shY+14*sf, 3*sf, trim, true)
+		vector.StrokeLine(pn.dst, x+lean, shY+2*sf, x+lean+sx+wave, shY+8*sf, 4*sf, trim, true)
+		vector.StrokeLine(pn.dst, x+lean+sx+wave, shY+8*sf, x+lean+sx*1.7-wave, shY+14*sf, 3*sf, trim, true)
 	}
+}
+
+// flatFigure draws a body pressed flat into a surface. The silhouette is built
+// in the surface's own plane, so it lies correctly on walls, floor or ceiling.
+func (pn *painter) flatFigure(s Surface, pos, facing Vec3, h float64, c color.RGBA, a, walk float64) {
+	o, eu, ev := s.frame(pos, facing, h)
+	at := func(u, v float64) Vec3 { return o.Add(eu.Scale(u * h)).Add(ev.Scale(v * h)) }
+	sw := math.Sin(walk) * 0.05
+	segs := [][2]Vec3{
+		{at(0, 0.42), at(0, 0.80)},
+		{at(0, 0.42), at(-0.08+sw, 0)},
+		{at(0, 0.42), at(0.08-sw, 0)},
+		{at(0, 0.78), at(-0.17, 0.52)},
+		{at(0, 0.78), at(0.17, 0.52)},
+	}
+	head := make([]Vec3, 14)
+	for i := range head {
+		ang := float64(i) / 14 * 2 * math.Pi
+		head[i] = at(math.Cos(ang)*0.11, 0.94+math.Sin(ang)*0.11)
+	}
+	c = pn.drain(c)
+	// Soft halo first, bright core on top.
+	for _, sg := range segs {
+		pn.line(sg[0], sg[1], 11, alpha(c, 0.25*a))
+	}
+	pn.poly(alpha(c, 0.25*a), head...)
+	for i, sg := range segs {
+		wd := float32(5)
+		if i == 0 {
+			wd = 10
+		}
+		pn.line(sg[0], sg[1], wd, alpha(c, a))
+	}
+	pn.poly(alpha(c, a), head...)
+}
+
+func (pn *painter) heroPose(h *Hero) (a, b, foot limb, lean float64) {
+	f := h.Facing
+	if h.kickVis > 0 {
+		k := math.Sin((1 - h.kickVis/kickDur) * math.Pi)
+		reach := 18 + 62*k
+		zf := -34 + 38*k
+		if h.kickStep == 2 {
+			zf += 34 * k
+		}
+		foot = lb(Vec3{f.X * reach, f.Y * reach, zf})
+		a = lb(Vec3{-f.X * 14 * k, -f.Y * 14 * k, -10})
+		b = lb(Vec3{f.X * 10 * k, f.Y * 10 * k, -6})
+		lean = k * 8 * f.X
+	}
+	if h.throwVis > 0 {
+		k := math.Sin((1 - h.throwVis/throwDur) * math.Pi)
+		a = lb(h.throwDir.Scale(10 + 40*k))
+		lean = 4 * k * f.X
+	}
+	return
 }
 
 func (pn *painter) hero(h *Hero) {
 	w := h.PhaseT
-	pos := h.Pos
-	pos.Y = h.Pos.Y * (1 - w)
-	body, trim := mix(colTeal, colSky, w), mix(colMauve, colWhite, w)
+	pos := h.drawPos()
+	if w >= 0.5 && h.Surf != SurfNone {
+		pn.flatFigure(h.Surf, pos, h.Facing, h.Height, colSky, 0.95, h.Walk)
+		// Ripples where the body presses into the surface.
+		cx, cy, s := pn.cam.project(h.Surf.center(pos, h.Height))
+		for i := range 3 {
+			r := float32((20 + float64(i)*14 + math.Mod(h.Walk*2+float64(i)*9, 14)) * s * w)
+			vector.StrokeCircle(pn.dst, cx, cy, r, 2, alpha(colSky, 0.5*w/float64(i+1)), true)
+		}
+		return
+	}
+
+	body, trim := mix(colTeal, colSky, w*2), mix(colMauve, colWhite, w*2)
 	if h.invuln > 0 && int(h.invuln*30)%2 == 0 {
 		body = colWhite
 	}
-	if w < 1 {
-		pn.shadow(pos, h.Radius*(1-0.8*w))
-	}
-	if w > 0 {
-		// Rippling dent where the body presses into the wall.
-		cx, cy, s := pn.cam.project(Vec3{pos.X, 0, pos.Z + h.Height/2})
-		for i := range 3 {
-			r := float32((20 + float64(i)*14 + math.Mod(h.Walk*3+float64(i)*9, 14)) * s * w)
-			vector.StrokeCircle(pn.dst, cx, cy, r, 2, alpha(colSky, 0.5*w/float64(i+1)), true)
-		}
-		vector.FillCircle(pn.dst, cx, cy, float32(34*s*w), alpha(colSky, 0.18*w), true)
-	}
+	pn.shadow(pos, h.Radius)
 	walk := 0.0
 	if h.Moving {
 		walk = h.Walk
 	}
+	a, b, foot, lean := pn.heroPose(h)
 	pn.figure(figureSpec{pos: pos, height: h.Height, facing: h.Facing, walk: walk, body: body, trim: trim,
-		squash: 1 - 0.7*w, scarf: true, t: h.Walk * 0.2, lean: float64(h.kickVis) * 40 * h.Facing.X})
+		squash: 1 - 0.7*w, scarf: true, t: h.Walk * 0.2, lean: lean, handA: a, handB: b, foot: foot})
 
-	if h.kickVis > 0 {
-		pn.slash(h)
-	}
 	if h.strikeVis > 0 {
-		a := h.strikeVis / 0.25
-		pn.line(h.strikeFrom, h.strikeTo, 8*float32(a), alpha(colSky, a))
-		pn.line(h.strikeFrom, h.strikeTo, 3, alpha(colWhite, a))
+		k := h.strikeVis / 0.25
+		pn.line(h.strikeFrom, h.strikeTo, 8*float32(k), alpha(colSky, k))
+		pn.line(h.strikeFrom, h.strikeTo, 3, alpha(colWhite, k))
 	}
-}
-
-// slash draws the kick as a fan of light in front of the hero.
-func (pn *painter) slash(h *Hero) {
-	a := float64(h.kickVis) / 0.15
-	c := colWhite
-	if h.kickStep == 2 {
-		c = colPeach
-	}
-	base := math.Atan2(h.Facing.Y, h.Facing.X)
-	ctr := Vec3{h.Pos.X, h.Pos.Y, h.Pos.Z + 36}
-	ps := []Vec3{ctr}
-	for i := -4; i <= 4; i++ {
-		ang := base + float64(i)*0.2
-		ps = append(ps, Vec3{ctr.X + math.Cos(ang)*92, ctr.Y + math.Sin(ang)*92, ctr.Z})
-	}
-	pn.poly(alpha(c, 0.45*a), ps...)
-	pn.line(ps[1], ps[len(ps)-1], 2, alpha(c, a))
 }
 
 func (pn *painter) enemy(e *Enemy) {
@@ -312,30 +413,72 @@ func (pn *painter) enemy(e *Enemy) {
 		body, trim = colMauve, colBlue
 	}
 	h := pn.player
-	pn.shadow(e.Pos, e.Radius)
+	pos := e.drawPos()
+	toHero := h.Pos.Sub(e.Pos).FlatNorm()
+	if toHero == (Vec3{}) {
+		toHero = Vec3{Y: 1}
+	}
 
-	if e.Telegraphing() {
-		if e.Kind == Melee {
-			prog := 1 - e.timer/0.6
-			c := Vec3{e.Pos.X + e.atkDir.X*28, e.Pos.Y + e.atkDir.Y*28, 0}
-			r := e.Radius + 16 + 44
-			pn.floorCircle(c, r, alpha(colRed, 0.18))
-			pn.floorCircle(c, r*prog, alpha(colRed, 0.35))
-		} else {
-			from := Vec3{e.Pos.X, e.Pos.Y, e.Pos.Z + e.Height*0.65}
-			to := Vec3{h.Pos.X, h.Pos.Y, h.Pos.Z + h.Height*0.5}
-			pn.line(from, to, 2, alpha(colYellow, 0.4+0.5*math.Abs(math.Sin(e.timer*30))))
+	if e.surf != SurfNone && e.phaseT >= 0.5 {
+		pn.flatFigure(e.surf, pos, toHero, e.Height, mix(body, colWhite, 0.25), 0.9, e.Walk)
+		return
+	}
+
+	if e.ejected {
+		// Streak behind a body fired out of the wall.
+		c := e.Center()
+		tail := c.Sub(e.Vel.Norm().Scale(110))
+		pn.line(tail, c, 14, alpha(pn.drain(body), 0.35))
+		pn.line(tail, c, 6, alpha(colWhite, 0.5))
+	}
+	pn.shadow(pos, e.Radius)
+
+	var a, b limb
+	lean := 0.0
+	gun := false
+	atk := e.atkDir
+	if atk == (Vec3{}) {
+		atk = toHero
+	}
+	switch e.Kind {
+	case Melee:
+		switch e.state {
+		case stWindup:
+			// Cock the fist back and up.
+			p := 1 - e.timer/meleeWindup
+			a = lb(Vec3{-atk.X * 20 * p, -atk.Y * 20 * p, 24 * p})
+			b = lb(Vec3{atk.X * 12 * p, atk.Y * 12 * p, 8 * p})
+			lean = -atk.X * 10 * p
+		case stStrike:
+			a = lb(Vec3{atk.X * 62, atk.Y * 62, 4})
+			b = lb(Vec3{-atk.X * 14, -atk.Y * 14, -8})
+			lean = atk.X * 10
+			shW := pos.Add(Vec3{0, 0, e.Height * 0.8})
+			pn.line(shW.Add(Vec3{-atk.X * 20, -atk.Y * 20, 24}), shW.Add(Vec3{atk.X * 62, atk.Y * 62, 4}), 6, alpha(pn.drain(trim), 0.55))
+		}
+	case Ranged:
+		gun = true
+		aim := Vec3{h.Pos.X, h.Pos.Y, h.Pos.Z + h.Height*0.5}.Sub(pos.Add(Vec3{0, 0, e.Height * 0.65})).Norm()
+		switch {
+		case e.state == stWindup:
+			// Raise the pistol and two-hand it onto the target.
+			p := 1 - e.timer/rangedWindup
+			a = lb(aim.Scale(8 + 22*p))
+			b = lb(aim.Scale(6 + 12*p))
+		case e.fireVis > 0:
+			a = lb(aim.Scale(6)) // recoil
+			b = lb(aim.Scale(4))
+			mx, my, ms := pn.cam.project(pos.Add(Vec3{0, 0, e.Height * 0.8}).Add(aim.Scale(44)))
+			k := e.fireVis / 0.1
+			vector.FillCircle(pn.dst, mx, my, float32(9*ms*k), alpha(colYellow, k), true)
+		default:
+			a = lb(Vec3{aim.X * 14, aim.Y * 14, -14}) // low ready
 		}
 	}
+	pn.figure(figureSpec{pos: pos, height: e.Height, facing: toHero, walk: e.Walk, body: body, trim: trim,
+		squash: 1, flash: e.flash, lean: lean, handA: a, handB: b, gun: gun})
 
-	lean := 0.0
-	if e.state == stWindup && e.Kind == Melee {
-		lean = -e.atkDir.X * 8
-	}
-	pn.figure(figureSpec{pos: e.Pos, height: e.Height, facing: e.atkDirOr(h), walk: e.Walk, body: body, trim: trim,
-		squash: 1, flash: e.flash, lean: lean})
-
-	x, y, s := pn.cam.project(e.Pos)
+	x, y, s := pn.cam.project(pos)
 	sf := float32(s)
 	top := y - float32(e.Height)*sf
 	if e.Kind == Melee {
@@ -350,7 +493,7 @@ func (pn *painter) enemy(e *Enemy) {
 			vector.StrokeLine(pn.dst, x-12*sf, yy, x+12*sf, yy+5*sf, 3*sf, alpha(colWhite, 0.9), true)
 		}
 	}
-	if e.stun > 0 && !e.airborne {
+	if e.stun > 0 && !e.airborne && !e.ejected {
 		for i := range 3 {
 			a := e.stun*8 + float64(i)*2.1
 			vector.FillCircle(pn.dst, x+float32(math.Cos(a))*14*sf, top-8*sf+float32(math.Sin(a))*4*sf, 2.5*sf, colYellow, true)
@@ -361,13 +504,6 @@ func (pn *painter) enemy(e *Enemy) {
 		vector.FillRect(pn.dst, x-bw/2, top-18*sf, bw, 4*sf, alpha(colBase, 0.8), false)
 		vector.FillRect(pn.dst, x-bw/2, top-18*sf, bw*float32(max(0, e.HP)/e.MaxHP), 4*sf, colRed, false)
 	}
-}
-
-func (e *Enemy) atkDirOr(h *Hero) Vec3 {
-	if d := h.Pos.Sub(e.Pos).FlatNorm(); d != (Vec3{}) {
-		return d
-	}
-	return Vec3{Y: 1}
 }
 
 func (pn *painter) projectile(p *Projectile) {
@@ -397,9 +533,18 @@ func (pn *painter) projectile(p *Projectile) {
 		vector.FillCircle(pn.dst, x, y, 7*sf, c, true)
 		vector.StrokeCircle(pn.dst, x, y, 9*sf, 1, alpha(colWhite, 0.5), true)
 	default:
-		vector.FillCircle(pn.dst, x, y, 11*sf, alpha(c, 0.3), true)
-		vector.FillCircle(pn.dst, x, y, 6.5*sf, c, true)
-		vector.FillCircle(pn.dst, x, y, 3*sf, colWhite, true)
+		// Enemy bullet: a stretched tracer, shorter once slowed.
+		if !p.Inert {
+			l := 34.0
+			if p.Slowed {
+				l = 10
+			}
+			x2, y2, _ := pn.cam.project(p.Pos.Sub(p.Vel.Norm().Scale(l)))
+			vector.StrokeLine(pn.dst, x2, y2, x, y, 9*sf, alpha(c, 0.3), true)
+			vector.StrokeLine(pn.dst, x2, y2, x, y, 4*sf, c, true)
+		}
+		vector.FillCircle(pn.dst, x, y, 5.5*sf, c, true)
+		vector.FillCircle(pn.dst, x, y, 2.5*sf, colWhite, true)
 	}
 	if p.FromHero && p.Pierce {
 		tail := p.Pos.Sub(p.Vel.Norm().Scale(60))

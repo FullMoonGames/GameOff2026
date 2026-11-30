@@ -16,65 +16,101 @@ Tests run headless (no window needed):
 
 ```
 cd src
-go test ./game/
+go test ./...
 ```
+
+On Windows, if `go` is not recognised, add `%LOCALAPPDATA%\Programs\Go\bin` to your PATH and restart your terminal (and VS Code, which only reads PATH at startup).
+
+### Menus
+
+The game opens on a main menu: **Continue**, **New game**, **Settings** and **Quit**. Press **Esc** (or **P**) in a run to pause: resume, restart the room, open settings, or go back to the main menu.
+
+- **Continue** resumes from the checkpoint written at the start of the last room you reached. Dying lets you retry the room (Enter) or leave to the menu (Esc).
+- **Settings** has master and effects volume, mute, fullscreen and a key-binding editor.
+- Menus always use the arrow keys / W / S, Enter / Space and Esc, so a bad rebind can never lock you out.
+- Settings and the save file live in `%APPDATA%\GameOff2026\` on Windows (`settings.json`, `save.json`) and the matching user config folder on other systems. Delete them to reset.
 
 ### Controls
 
+These are the defaults. Every action can be rebound in Settings (two keys per action).
+
 | Key | Action |
 |---|---|
-| WASD / arrow keys | Move (while in the wall: slide left/right and up/down) |
+| WASD / arrow keys | Move. While in a surface you slide inside it only (see below) |
 | J (or Z) | Kick. Chain three for a launching finisher |
 | K (or X) | Throw a pen, coin or tissue (auto-aimed at the nearest enemy) |
-| 1 | Dimension shift (1 bar). Press again to leave the wall early |
+| 1 | Dimension shift (1 bar). Press again to leave early |
 | 2 | Momentum shift (2 bars) |
 | 3 | Size shift (3 bars) |
 | 4 | Force shift (4 bars) |
 | Space (or 5) | Time shift (needs a full ult gauge) |
-| Enter | Restart after dying |
+| Hold Shift + 1 | Dimension shift an **enemy** instead of yourself |
+| Esc (or P) | Pause |
+| Enter | Retry the room after dying |
+
+**Choosing the surface:** hold a direction while pressing 1 to pick which face you enter.
+
+| Hold | Surface |
+|---|---|
+| A / Left | Left wall |
+| D / Right | Right wall |
+| W / Up | Back wall |
+| S / Down, or E | Floor |
+| Q | Ceiling |
+| nothing | Nearest of the back, left and right walls |
+
+If you hold a side key and W together, the side wall wins. The same keys choose the surface when you shift an enemy.
 
 ## Current implementation
 
 A playable vertical slice of the finalized idea below.
 
-- **2.5D view:** the room is a real 3D box (X across, Y deep, Z up) drawn through a cheap perspective, with shadows and depth sorting. Walls light up and the ceiling highlights when the matching shift is active.
-- **Hero:** kick combo, thrown lab items, 100 HP, 5 energy bars and an ult gauge.
+- **2.5D view:** the room is a real 3D box (X across, Y deep, Z up) drawn through a cheap perspective, with shadows and depth sorting. Whichever surface a body is pressed into lights up.
+- **Hero:** animated kick combo and throws, 100 HP, 5 energy bars and an ult gauge.
 - **Energy:** refills on hits, dodges, blocks and slowly over time. The ult gauge fills the same way, but not while time is stopped.
 - **Shifts**
-  - *Dimension:* sinks into the back wall and cannot be hit. Attacks that would have landed count as dodges. Leaving the wall chain-strikes the nearest enemy.
+  - *Dimension:* press into any of the five surfaces (both side walls, back wall, ceiling, floor). You become a flat silhouette that can only slide inside that surface, cannot be hit, and counts attacks that would have landed as dodges. There is no fixed timer: you stay at least 0.5 s, are drained 0.35 bars per second, and pop out when you run dry or press 1 again. Leaving chain-strikes the nearest enemy. Hold **Shift** to aim it at the nearest enemy instead: they are sucked into the surface, then fired out at high speed toward the other enemies, dealing damage and scoring multiple aura per enemy hit.
   - *Momentum:* incoming shots stall and drop. For 3 seconds thrown items are fast, piercing and hit 4x harder.
   - *Size:* a coin balloons into a shield that blocks shots and slams enemies. Nearby enemies are bound in tissue.
   - *Force:* gravity inverts for about 3 seconds, pinning enemies to the ceiling. When it ends they drop and take fall damage.
   - *Time:* the world freezes for 4 seconds and all powers are free. Hits taken during the freeze are stored and released when time resumes.
-- **Enemies:** melee (telegraphed danger circle) and ranged (telegraphed laser line). Clearing a room starts a harder one and heals a little. Score is "aura", with a combo multiplier.
+- **Enemies:** melee and ranged. Attacks are readable from body animation only (cocked fist, raised pistol, muzzle flash, bullet tracers), with no danger circles or laser lines. Clearing a room starts a harder one. Score is "aura", with a combo multiplier.
+- **Pace:** fast movement, short wind-ups, short hit-stop, and button presses made during hit-stop are buffered instead of dropped.
+- **Sound:** short synthesised effects (no audio files), with volume, mute and fullscreen in Settings.
 
-Not done yet: audio, real art and fonts (the HUD uses Ebitengine's debug font), more enemy types and room layouts, and using powers on terrain objects. Damage and cost numbers are untuned first guesses.
+Not done yet: music, real art and fonts (text uses Ebitengine's debug font), more enemy types and room layouts, and using the other powers on enemies or terrain. Damage and cost numbers are untuned first guesses. See [Improvements.md](Improvements.md) for the request list and [Improvements_results.md](Improvements_results.md) for what was done about it.
 
 ### Code layout
 
 | Path | Contents |
 |---|---|
-| `src/main.go` | Window, game loop, keyboard to `game.Input` |
+| `src/main.go` | Window setup and entry point |
+| `src/app.go`, `menu.go`, `bindmenu.go` | Scenes (menu, play, pause, settings), menu widgets, key-binding editor |
+| `src/bindings.go`, `storage.go` | Rebindable keys, settings and save files |
+| `src/audio.go` | Synthesised sound effects and playback |
 | `src/debug.go` | Env-driven debug hooks (see below) |
 | `src/entity/` | `Vec3` and the base `Entity` |
-| `src/game/world.go` | Simulation state, rooms, damage and energy rules |
+| `src/game/world.go` | Simulation state, rooms, checkpoints, damage and energy rules |
+| `src/game/surface.go` | The five surfaces: snapping, in-plane movement, surface choice |
 | `src/game/hero.go`, `enemy.go`, `projectile.go` | Actors |
-| `src/game/powers.go` | The five shifts and the shield |
-| `src/game/render.go`, `hud.go`, `fx.go` | Projection, drawing, HUD, particles |
-| `src/game/world_test.go` | Headless tests for the mechanics |
+| `src/game/powers.go` | The other four shifts and the shield |
+| `src/game/render.go`, `hud.go`, `fx.go` | Projection, drawing and limb animation, HUD, particles |
+| `src/game/*_test.go`, `src/app_test.go` | Headless tests for the mechanics, bindings, saves and sounds |
 
-Input is a plain struct, so the simulation never touches Ebitengine and can run headless.
+Input is a plain struct and sound is an event callback, so the simulation never touches Ebitengine and can run headless.
 
 ### Debug hooks
 
-Both are inert unless the env var is set. They let a run be scripted and screenshotted without a human at the keyboard.
+All inert unless the env var is set. They let a run be scripted and screenshotted without a human at the keyboard. Debug runs use default settings, are silent, and never read or write your settings or save.
 
 ```
 GAMEOFF_SCRIPT="30:mom;60-90:left;100:dim"   # frame[-frame]:action
 GAMEOFF_SHOT="120:out.png;200:out2.png"      # frame:path, exits after the last
+GAMEOFF_MENU=1                               # start at the main menu instead of a run
+GAMEOFF_ROOM=3                               # start the run at room 3
 ```
 
-Script actions: `left right up down kick throw dim mom size force time fill` (`fill` maxes energy and the ult gauge).
+Script actions: `left right up down kick throw dim mom size force time fill pause`, the held modifiers `modifier` (Shift), `ceil` (Q) and `floor` (E), and `ui:up ui:down ui:left ui:right ui:select ui:back` for the menus. `fill` maxes energy and the ult gauge.
 
 ## Theme
 Theme for the jam is "SHIFT"

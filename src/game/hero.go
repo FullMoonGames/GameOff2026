@@ -5,9 +5,18 @@ import (
 )
 
 const (
-	heroSpeed     = 230.0
-	phaseDuration = 3.0
-	phaseBlend    = 0.18
+	heroSpeed  = 320.0
+	phaseBlend = 0.12
+	kickDur    = 0.18
+	throwDur   = 0.14
+
+	// Dimension shift has no fixed timer. The hero stays in the surface for
+	// at least phaseMinStay, then is drained of phaseDrain bars per second
+	// and pops out when the energy runs dry (or the player leaves early).
+	phaseMinStay = 0.5
+	phaseDrain   = 0.35
+
+	enemyShiftRange = 520.0
 )
 
 // The hero fights with whatever is lying around the lab.
@@ -24,20 +33,25 @@ type Hero struct {
 	Facing          Vec3
 
 	kickCD, throwCD, invuln float64
-	kickVis, comboWin       float64
+	kickVis, throwVis       float64
+	comboWin                float64
 	kickStep                int
+	throwDir                Vec3
 
-	// Dimension shift. Pos stays the "real" 3D position; PhaseT only drives
-	// how far the drawn body has sunk into the back wall.
-	Phased    bool
-	PhaseT    float64
-	phaseLeft float64
+	// Dimension shift. While Phased, Pos is the hero's real position on
+	// Surf. ghost and surfPos only drive the sink-in / pop-out animation.
+	Phased   bool
+	Surf     Surface
+	PhaseT   float64
+	phaseAge float64
+	ghost    Vec3
+	surfPos  Vec3
 
 	MomentumT float64 // thrown items are fast and piercing while > 0
 	itemIdx   int
 
-	Walk, moveT float64
-	Moving      bool
+	Walk   float64
+	Moving bool
 
 	strikeFrom, strikeTo Vec3
 	strikeVis            float64
@@ -47,7 +61,16 @@ func newHero() *Hero {
 	h := &Hero{HP: MaxHP, Energy: 3, Facing: Vec3{Y: 1}}
 	h.Init(RoomW/2, RoomD*0.7, 0, 0, 0, 0)
 	h.Radius, h.Height = 16, 80
+	h.ghost = h.Pos
 	return h
+}
+
+// drawPos is where the body is drawn, blending between free space and the surface.
+func (h *Hero) drawPos() Vec3 {
+	if h.PhaseT <= 0 {
+		return h.Pos
+	}
+	return h.ghost.Lerp(h.surfPos, h.PhaseT)
 }
 
 func (h *Hero) Update(w *World, in Input) {
@@ -55,12 +78,13 @@ func (h *Hero) Update(w *World, in Input) {
 	h.throwCD = max(0, h.throwCD-Dt)
 	h.invuln = max(0, h.invuln-Dt)
 	h.kickVis = max(0, h.kickVis-Dt)
+	h.throwVis = max(0, h.throwVis-Dt)
 	h.strikeVis = max(0, h.strikeVis-Dt)
 	h.MomentumT = max(0, h.MomentumT-Dt)
 	if h.comboWin > 0 {
 		h.comboWin -= Dt
 	}
-	h.Energy = min(MaxEnergy, h.Energy+0.1*Dt)
+	h.Energy = min(MaxEnergy, h.Energy+0.2*Dt)
 
 	mx, my := in.MoveX, in.MoveY
 	if l := math.Hypot(mx, my); l > 1 {
@@ -68,22 +92,11 @@ func (h *Hero) Update(w *World, in Input) {
 	}
 	h.Moving = mx != 0 || my != 0
 	if h.Moving {
-		h.Walk += Dt * 12
+		h.Walk += Dt * 14
 	}
 
 	if h.Phased {
-		// Flattened into the back wall: slide along it, X and height only.
-		h.Pos.X += mx * heroSpeed * 1.15 * Dt
-		h.Pos.Z = max(0, min(RoomH-h.Height, h.Pos.Z-my*heroSpeed*Dt))
-		h.Vel = Vec3{}
-		if mx != 0 {
-			h.Facing = Vec3{X: math.Copysign(1, mx)}
-		}
-		h.phaseLeft -= Dt
-		h.PhaseT = min(1, h.PhaseT+Dt/phaseBlend)
-		if h.phaseLeft <= 0 {
-			h.exitPhase(w)
-		}
+		h.slide(w, mx, my)
 	} else {
 		h.Pos.X += mx * heroSpeed * Dt
 		h.Pos.Y += my * heroSpeed * Dt
@@ -95,16 +108,20 @@ func (h *Hero) Update(w *World, in Input) {
 		if h.Pos.Z <= 0 {
 			h.Pos.Z, h.Vel.Z = 0, 0
 		}
+		h.Pos.X = max(h.Radius, min(RoomW-h.Radius, h.Pos.X))
+		h.Pos.Y = max(h.Radius, min(RoomD-h.Radius, h.Pos.Y))
+		h.ghost = h.Pos
 		h.PhaseT = max(0, h.PhaseT-Dt/phaseBlend)
 	}
-	h.Pos.X = max(h.Radius, min(RoomW-h.Radius, h.Pos.X))
-	h.Pos.Y = max(h.Radius, min(RoomD-h.Radius, h.Pos.Y))
 
 	if in.Dimension {
-		if h.Phased {
+		switch {
+		case in.Modifier:
+			h.shiftEnemy(w, in)
+		case h.Phased:
 			h.exitPhase(w)
-		} else if w.spend(CostDimension) {
-			h.enterPhase(w)
+		case w.spend(CostDimension):
+			h.enterPhase(w, chooseSurface(in, h.Pos))
 		}
 	}
 	if in.Momentum && w.spend(CostMomentum) {
@@ -136,19 +153,57 @@ func (h *Hero) Update(w *World, in Input) {
 	}
 }
 
-func (h *Hero) enterPhase(w *World) {
+// slide moves the hero inside the surface they are pressed into. Only the two
+// in-plane axes ever change, so there is no moving "into" or "out of" the wall.
+func (h *Hero) slide(w *World, mx, my float64) {
+	step := h.Surf.Slide(mx, my, heroSpeed*1.2*Dt)
+	h.Pos = h.Surf.Snap(h.Pos.Add(step), h.Radius, h.Height)
+	h.Vel = Vec3{}
+	h.surfPos = h.Pos
+	if d := (Vec3{step.X, step.Y, 0}).FlatNorm(); d != (Vec3{}) {
+		h.Facing = d
+	}
+	h.PhaseT = min(1, h.PhaseT+Dt/phaseBlend)
+
+	h.phaseAge += Dt
+	if w.TimeStop > 0 {
+		return // powers are free while time is stopped
+	}
+	h.Energy = max(0, h.Energy-phaseDrain*Dt)
+	if h.phaseAge >= phaseMinStay && h.Energy <= 0 {
+		h.exitPhase(w)
+	}
+}
+
+func (h *Hero) enterPhase(w *World, s Surface) {
 	h.Phased = true
-	h.phaseLeft = phaseDuration
-	w.ring(h.Center(), 14, colSky, 140, 3)
-	w.flashWith(0.12, colSky.R, colSky.G, colSky.B)
+	h.Surf = s
+	h.phaseAge = 0
+	h.ghost = h.Pos
+	h.Pos = s.Snap(h.Pos, h.Radius, h.Height)
+	h.surfPos = h.Pos
+	h.Vel = Vec3{}
+	w.ring(s.center(h.Pos, h.Height), 14, colSky, 160, 3)
+	w.flashWith(0.1, colSky.R, colSky.G, colSky.B)
+	w.sound(SndPhaseIn)
 }
 
 // exitPhase pops the hero back into 3D. If an enemy is nearby the hero
 // lands on it with a chained strike.
 func (h *Hero) exitPhase(w *World) {
 	h.Phased = false
-	h.phaseLeft = 0
-	w.ring(h.Center(), 14, colSky, 140, 3)
+	h.surfPos = h.Pos
+	w.ring(h.Surf.center(h.Pos, h.Height), 14, colSky, 160, 3)
+	w.sound(SndPhaseOut)
+
+	// Step out of the surface into the room.
+	h.Pos = h.Pos.Add(h.Surf.Normal().Scale(h.Radius + 4))
+	h.Pos.X = max(h.Radius, min(RoomW-h.Radius, h.Pos.X))
+	h.Pos.Y = max(h.Radius, min(RoomD-h.Radius, h.Pos.Y))
+	h.Pos.Z = max(0, h.Pos.Z)
+	h.ghost = h.Pos
+	h.Vel = Vec3{}
+
 	e := w.nearestEnemy(h.Pos, 420)
 	if e == nil {
 		return
@@ -157,48 +212,75 @@ func (h *Hero) exitPhase(w *World) {
 	if dir == (Vec3{}) {
 		dir = h.Facing
 	}
-	h.strikeFrom = h.Center()
+	h.strikeFrom = h.surfPos.Add(Vec3{0, 0, h.Height / 2})
 	h.Pos = Vec3{e.Pos.X - dir.X*(e.Radius+h.Radius+18), e.Pos.Y - dir.Y*(e.Radius+h.Radius+18), e.Pos.Z}
 	h.Pos.X = max(h.Radius, min(RoomW-h.Radius, h.Pos.X))
 	h.Pos.Y = max(h.Radius, min(RoomD-h.Radius, h.Pos.Y))
-	h.Vel = Vec3{}
+	h.ghost = h.Pos
 	h.Facing = dir
 	h.strikeTo = h.Center()
 	h.strikeVis = 0.25
-	w.hitEnemy(e, 24, Vec3{dir.X * 460, dir.Y * 460, 200}, 0.7)
+	w.hitEnemy(e, 26, Vec3{dir.X * 520, dir.Y * 520, 200}, 0.5)
 	w.gain(0.5, 8)
-	w.hitstop = max(w.hitstop, 0.08)
+	w.hitstop = max(w.hitstop, 0.06)
 	w.shake = max(w.shake, 9)
 	w.burst(e.Center(), 16, colSky, 300, 3)
 	w.floatText(h.Pos.Add(Vec3{0, 0, 100}), "CHAIN!", colSky)
+	w.sound(SndFinisher)
+}
+
+// shiftEnemy aims dimension shift at the nearest enemy instead of the hero:
+// they are sucked into a surface and fired back out across the room.
+func (h *Hero) shiftEnemy(w *World, in Input) {
+	var target *Enemy
+	best := enemyShiftRange
+	for _, e := range w.Enemies {
+		if e.inWall() || e.dead {
+			continue
+		}
+		if d := e.Pos.Sub(h.Pos).FlatLen(); d < best {
+			target, best = e, d
+		}
+	}
+	if target == nil {
+		w.floatText(h.Pos.Add(Vec3{0, 0, 100}), "NO TARGET", colRed)
+		return
+	}
+	if !w.spend(CostDimension) {
+		return
+	}
+	target.enterSurface(w, chooseSurface(in, target.Pos))
 }
 
 func (h *Hero) kick(w *World) {
-	if e := w.nearestEnemy(h.Pos, 200); e != nil {
+	if e := w.nearestEnemy(h.Pos, 220); e != nil {
 		if d := e.Pos.Sub(h.Pos).FlatNorm(); d != (Vec3{}) {
 			h.Facing = d
 		}
 	}
-	h.kickCD = 0.26
+	h.kickCD = kickDur
 	if h.comboWin > 0 {
 		h.kickStep = (h.kickStep + 1) % 3
 	} else {
 		h.kickStep = 0
 	}
-	h.comboWin = 0.7
-	h.kickVis = 0.15
-	h.Pos = h.Pos.Add(h.Facing.Scale(12))
+	h.comboWin = 0.6
+	h.kickVis = kickDur
+	h.Pos = h.Pos.Add(h.Facing.Scale(16))
 
-	dmg, kb, up := 9.0, 240.0, 0.0
+	dmg, kb, up := 11.0, 260.0, 0.0
 	finisher := h.kickStep == 2
 	if finisher {
-		dmg, kb, up = 16, 520, 220
+		dmg, kb, up = 20, 560, 240
 	}
 	hit := false
 	for _, e := range w.Enemies {
+		if e.inWall() {
+			continue
+		}
 		d := e.Pos.Sub(h.Pos)
 		fl := d.FlatLen()
-		if fl > 80+e.Radius || math.Abs(e.Pos.Z-h.Pos.Z) > 90 {
+		if fl > 84+e.Radius || math.Abs(e.Pos.Z-h.Pos.Z) > 90 {
 			continue
 		}
 		dir := d.FlatNorm()
@@ -207,15 +289,21 @@ func (h *Hero) kick(w *World) {
 		} else if dir.X*h.Facing.X+dir.Y*h.Facing.Y < 0.2 {
 			continue
 		}
-		w.hitEnemy(e, dmg, Vec3{dir.X * kb, dir.Y * kb, up}, 0.4)
-		w.gain(0.25, 4)
+		w.hitEnemy(e, dmg, Vec3{dir.X * kb, dir.Y * kb, up}, 0.3)
+		w.gain(0.35, 5)
 		hit = true
 	}
+	if finisher {
+		w.sound(SndFinisher)
+	} else {
+		w.sound(SndKick)
+	}
 	if hit {
-		w.hitstop = max(w.hitstop, 0.05)
+		w.sound(SndHit)
+		w.hitstop = max(w.hitstop, 0.035)
 		w.shake = max(w.shake, 4)
 		if finisher {
-			w.hitstop = max(w.hitstop, 0.1)
+			w.hitstop = max(w.hitstop, 0.07)
 			w.shake = max(w.shake, 9)
 		}
 	}
@@ -224,16 +312,19 @@ func (h *Hero) kick(w *World) {
 func (h *Hero) throw(w *World) {
 	item := heroItems[h.itemIdx%len(heroItems)]
 	h.itemIdx++
-	h.throwCD = 0.22
+	h.throwCD = 0.15
 
 	from := h.Pos.Add(Vec3{0, 0, 52}).Add(h.Facing.Scale(18))
 	dir := h.Facing
 	if e := w.nearestEnemy(h.Pos, 700); e != nil {
 		dir = e.Center().Sub(from).Norm()
 	}
-	speed, dmg, fast := 520.0, item.dmg, false
+	h.throwDir = dir
+	h.throwVis = throwDur
+	speed, dmg, fast := 620.0, item.dmg, false
 	if h.MomentumT > 0 {
-		speed, dmg, fast = speed*2.5, dmg*4, true
+		speed, dmg, fast = speed*2.2, dmg*4, true
 	}
 	w.Projs = append(w.Projs, newHeroProjectile(item.kind, from, dir, speed, dmg, fast))
+	w.sound(SndThrow)
 }
