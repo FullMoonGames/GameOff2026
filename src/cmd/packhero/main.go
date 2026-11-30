@@ -7,6 +7,7 @@
 //
 //	go run ./cmd/packhero                      (art/render_hero -> game/assets/hero, the white hero)
 //	go run ./cmd/packhero -foe                 (art/render_foe -> game/assets/foe, the red enemies)
+//	go run ./cmd/packhero -drone               (art/render_drone -> game/assets/drone, the two drones)
 //	go run ./cmd/packhero -in X -out Y
 //
 // The clip list is in the `clips` variable: edit it and run again. See
@@ -87,6 +88,7 @@ func main() {
 	in := flag.String("in", "../art/render_hero", "rendered folder (the white hero)")
 	out := flag.String("out", "game/assets/hero", "folder the game loads sprites from")
 	foe := flag.Bool("foe", false, "pack the enemy set (art/render_foe -> game/assets/foe) instead of the hero")
+	drone := flag.Bool("drone", false, "pack the drone set (art/render_drone -> game/assets/drone), every clip in its manifest")
 	flag.Parse()
 	if *foe {
 		clips = foeClips
@@ -97,6 +99,14 @@ func main() {
 			*out = "game/assets/foe"
 		}
 	}
+	if *drone {
+		if *in == "../art/render_hero" {
+			*in = "../art/render_drone"
+		}
+		if *out == "game/assets/hero" {
+			*out = "game/assets/drone"
+		}
+	}
 
 	var m manifest
 	raw, err := os.ReadFile(filepath.Join(*in, "manifest.json"))
@@ -105,6 +115,13 @@ func main() {
 	}
 	if err := json.Unmarshal(raw, &m); err != nil {
 		log.Fatal(err)
+	}
+	if *drone {
+		clips = nil
+		for name := range m.Clips {
+			clips = append(clips, name)
+		}
+		sort.Strings(clips)
 	}
 
 	// Pass 1: the union of everything drawn, over every frame of every clip and direction.

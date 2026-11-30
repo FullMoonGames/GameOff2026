@@ -709,6 +709,46 @@ is seen in game. Changing any of them means re-rendering (see "Re-rendering" in 
   is new (`RENDER_CLIPS=<clip>` with `RENDER_TEX`) and `go run ./cmd/packhero`. `actionSpec.dur` cuts a loop
   clip short.
 
+### D-057 The bomber and the beamer are flying drones
+- **Date / status:** 2026-11-23, Provisional. The owner asked for the bomb and laser enemies to be drones from the
+  drone pack, for enemy variety. A model swap: the AI, balance numbers and hitboxes are unchanged.
+- **Decision:** Bomber = `Enemy_Flying` (orange body, red eye, a claw arm) and Beamer = `Enemy_Flying_Gun` (the same
+  body with a long barrel on its back), both from the Cyberpunk Game Kit (CC0, `art/ASSETS.md`). The beamer's orange
+  body parts are recoloured violet-blue (`DRONE_COLORS` in `render_drone.py`) so the two read apart at a glance; the
+  eye stays red. Rendered with the hero's camera (`art/scripts/render_drone.py`, 0.8x model scale, centred on the
+  origin), packed with `go run ./cmd/packhero -drone` into `src/game/assets/drone` (920 frames, 6.5 MB; clips
+  `Bomber_` and `Beamer_` + Idle, Walk, Attack, Shoot).
+- **How it plays:** They hover: the sprite is centred 0.5 (bomber) or 0.4 (beamer) of the enemy's height above its
+  feet, with a slow bob, and the feet keep a floor shadow. The bomber's claw clip is spread over its wind-up and
+  throw, with the bomb hanging under it and lifted to the claw as the throw winds up. The beamer's barrel turns
+  along the beam line during the warning, kicks (`Shoot`) as the beam fires, and a lens glows at the muzzle. They
+  lean into their motion, wobble when stunned and tumble when thrown. Drawn 1.35x the hero's metre scale so they
+  read at a glance (`droneUnitsPerMetre` in `drones.go`); the hit radius is unchanged (17).
+- **Left out:** The pack has a `Dead` clip; enemies have no death animation yet. No Hit clip, so a hit is the white
+  flash. The sim has them on the ground (gravity, floor), only the drawing hovers. Other models of the same pack
+  (`Enemy_2Legs`, `Enemy_Large`, the turrets) and the Sci-Fi Essentials `EyeDrone` and `QuadShell` (with Hit, Attack,
+  Walk clips) are unused: more variety later.
+- **To change:** Models, colours and scale: `render_drone.py` (and its env vars), then the packer. Hover height,
+  size and lean: `drones.go`. Which clip plays when: `dronePlaying`.
+
+### D-058 The room: bright windows onto a neon city, lit floor, lab details
+- **Date / status:** 2026-11-23, Provisional. The owner asked for art and background for the room, starting with
+  some bright coloured windows. All of it is vector drawing in `src/game/render_room.go`, no assets.
+- **Decision:** A big glowing window on each side of the door and a small transom above it; two windows on each
+  side wall. Each is a glass pane shaded from a bright horizon up to deep colour, with a skyline of dark towers
+  and a few lit windows, a frame with mullions, a bright inner edge and a glow on the wall around it. The
+  light falls across the floor in three fading strips; the floor has a faint checker and a glow along the back
+  wall. The lab around it: a darker lower wall with a neon rail on top, pipes and ceiling light strips on the back
+  wall, status lights that blink out of step. Everything is drawn through `drain`, so it goes grey with the rest of
+  the world in a time shift. The glass shimmers a little.
+- **Colours:** Each room has three glow colours (`roomThemes`): room 1 cyan (back windows), magenta (side windows)
+  and violet; the next rooms cycle through violet, blue, lime and cyan. They are cool on purpose: the enemies
+  are red, orange and yellow and the hero's attacks are warm, so a warm backdrop would hide them.
+- **Not done:** Rendered 3D props from the Cyberpunk Game Kit (computers, TVs, signs, pipes, crates) placed along
+  the walls; a ceiling; a neon bloom pass (D-003); different room shapes.
+- **To change:** Colours: `roomThemes`; window layout: `roomWindows`; brightness of the glass: `window`; the lower
+  wall, pipes and lights: `roomDetail`; the floor: `roomFloor`.
+
 ## Open questions
 
 ### O-001 Which engine for the 3D version?

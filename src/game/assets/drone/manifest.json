@@ -1,0 +1,68 @@
+{
+ "frame": 81,
+ "anchor": [
+  34,
+  67
+ ],
+ "pixels_per_metre": 61.53846153846153,
+ "hero_height_m": 1,
+ "elevation_deg": 28,
+ "view_metres": 2.6,
+ "dirs": [
+  "S",
+  "SE",
+  "E",
+  "NE",
+  "N"
+ ],
+ "clips": {
+  "Beamer_Attack": {
+   "frames": 19,
+   "fps": 24,
+   "loop": false,
+   "contact": 0
+  },
+  "Beamer_Idle": {
+   "frames": 37,
+   "fps": 24,
+   "loop": true,
+   "contact": 0
+  },
+  "Beamer_Shoot": {
+   "frames": 7,
+   "fps": 24,
+   "loop": false,
+   "contact": 0
+  },
+  "Beamer_Walk": {
+   "frames": 29,
+   "fps": 24,
+   "loop": true,
+   "contact": 6
+  },
+  "Bomber_Attack": {
+   "frames": 19,
+   "fps": 24,
+   "loop": false,
+   "contact": 3
+  },
+  "Bomber_Idle": {
+   "frames": 37,
+   "fps": 24,
+   "loop": true,
+   "contact": 0
+  },
+  "Bomber_Shoot": {
+   "frames": 7,
+   "fps": 24,
+   "loop": false,
+   "contact": 0
+  },
+  "Bomber_Walk": {
+   "frames": 29,
+   "fps": 24,
+   "loop": true,
+   "contact": 0
+  }
+ }
+}

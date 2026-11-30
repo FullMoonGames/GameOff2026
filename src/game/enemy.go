@@ -68,10 +68,12 @@ type Enemy struct {
 
 	animT  float64 // clip seconds of the walk or run cycle, advanced by the speed it moves at
 	hitAge float64 // seconds since it was last hit (plays the hit reaction)
+
+	bobPhase float64 // where this drone is in its hover bob, so a group does not bob in step
 }
 
 func newEnemy(k EnemyKind, at Vec3, hpScale float64) *Enemy {
-	e := &Enemy{hitAge: 99, Kind: k, cd: bal.Enemies.Melee.FirstCooldown + rand.Float64()*bal.Enemies.Melee.FirstCooldownSpread, strafe: 1}
+	e := &Enemy{hitAge: 99, bobPhase: rand.Float64() * 2 * math.Pi, Kind: k, cd: bal.Enemies.Melee.FirstCooldown + rand.Float64()*bal.Enemies.Melee.FirstCooldownSpread, strafe: 1}
 	if rand.IntN(2) == 0 {
 		e.strafe = -1
 	}

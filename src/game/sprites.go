@@ -23,7 +23,7 @@ import (
 // all (a clean checkout without the packed assets).
 //
 // Sprites come from, in order:
-//  1. the folder named by GAMEOFF_SPRITES: it holds hero/ and foe/ packed folders
+//  1. the folder named by GAMEOFF_SPRITES: it holds hero/, foe/ and drone/ packed folders
 //     (a single packed folder or a render folder is read as the hero's)
 //  2. the assets folder embedded in the program (go run ./cmd/packhero fills it)
 
@@ -119,6 +119,7 @@ type SpriteSet struct {
 var (
 	sprites     *SpriteSet // the hero (white)
 	foes        *SpriteSet // the enemies (red)
+	drones      *SpriteSet // the bomber and beamer drones
 	spritesOnce sync.Once
 )
 
@@ -131,10 +132,13 @@ func ensureSprites() {
 		if f := spriteFS("foe"); f != nil {
 			foes = loadSprites(f, foeIdle, foeWalk, foeRun)
 		}
+		if f := spriteFS("drone"); f != nil {
+			drones = loadSprites(f, "Bomber_Idle", "Beamer_Idle")
+		}
 	})
 }
 
-// spriteFS finds the packed folder for "hero" or "foe".
+// spriteFS finds the packed folder for "hero", "foe" or "drone".
 func spriteFS(name string) fs.FS {
 	has := func(f fs.FS) bool { _, err := fs.Stat(f, "manifest.json"); return err == nil }
 	if dir := os.Getenv("GAMEOFF_SPRITES"); dir != "" {

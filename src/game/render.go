@@ -115,6 +115,7 @@ func (w *World) Draw(dst *ebiten.Image) {
 	ensureSprites()
 	sprites.pump(80)
 	foes.pump(80)
+	drones.pump(80)
 	pn := w.newPainter(dst)
 	dst.Fill(colBase)
 	pn.room(w)
@@ -176,11 +177,11 @@ func (pn *painter) room(w *World) {
 	pn.poly(side, V(RoomW, 0, 0), V(RoomW, RoomD, 0), V(RoomW, RoomD, RoomH), V(RoomW, 0, RoomH))
 	pn.poly(floor, V(0, 0, 0), V(RoomW, 0, 0), V(RoomW, RoomD, 0), V(0, RoomD, 0))
 
-	// Observation windows on the back wall.
-	for _, x := range []float64{150, 430, 710} {
-		pn.poly(mix(wall, colBase, 0.6), V(x, 0, 110), V(x+140, 0, 110), V(x+140, 0, 200), V(x, 0, 200))
-		pn.line(V(x, 0, 110), V(x+140, 0, 110), 2, grid)
-	}
+	// Bright windows, lit floor and wall details (render_room.go).
+	th := themeFor(w.Room)
+	pn.roomFloor(th)
+	pn.roomWindows(th)
+	pn.roomDetail(th)
 
 	for x := 0.0; x <= RoomW; x += 100 {
 		pn.line(V(x, 0, 0), V(x, RoomD, 0), 1, alpha(grid, 0.55))
@@ -191,7 +192,6 @@ func (pn *painter) room(w *World) {
 	for x := 125.0; x < RoomW; x += 125 {
 		pn.line(V(x, 0, 0), V(x, 0, RoomH), 1, alpha(grid, 0.45))
 	}
-	pn.line(V(0, 0, 60), V(RoomW, 0, 60), 2, alpha(grid, 0.6))
 	for y := 70.0; y < RoomD; y += 70 {
 		pn.line(V(0, y, 0), V(0, y, RoomH), 1, alpha(grid, 0.3))
 		pn.line(V(RoomW, y, 0), V(RoomW, y, RoomH), 1, alpha(grid, 0.3))
@@ -542,16 +542,30 @@ func (pn *painter) enemy(e *Enemy) {
 	if e.tell > 0 { // a quick pulse as the wind-up begins
 		body = mix(body, colWhite, e.tell/0.12*0.7)
 	}
-	sprite := pn.foeSprite(e, pos, toHero)
+	var sprite, drone bool
+	if e.isDrone() && drones != nil {
+		face := toHero
+		if e.Kind == Beamer && e.state != stChase {
+			face = beamAim // the barrel points along the beam
+		}
+		sprite = pn.droneSprite(e, pos, face)
+		drone = sprite
+	} else {
+		sprite = pn.foeSprite(e, pos, toHero)
+	}
 	if !sprite {
 		pn.figure(figureSpec{pos: pos, height: e.Height, facing: toHero, walk: e.Walk, body: body, trim: trim,
 			squash: squash, flash: e.flash, lean: lean, handA: a, handB: b, gun: gun})
 	}
 
-	switch e.Kind {
-	case Bomber:
+	switch {
+	case e.Kind == Bomber && drone:
+		pn.droneBomb(e, pos, atk)
+	case e.Kind == Bomber:
 		pn.bomberProps(e, pos, atk)
-	case Beamer:
+	case e.Kind == Beamer && drone:
+		pn.droneLens(e, pos, beamAim)
+	case e.Kind == Beamer:
 		pn.beamerProps(e, pos, beamAim)
 	}
 	x, y, s := pn.cam.project(pos)
