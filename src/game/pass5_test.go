@@ -139,7 +139,7 @@ func TestGravityLeavesTheHeroAlone(t *testing.T) {
 	at := h.Pos
 	step(w, 60, Input{})
 	if h.Pos != at {
-		t.Fatalf("the hero is a reality warper: %+v -> %+v", at, h.Pos)
+		t.Fatalf("the hero is not pulled along: %+v -> %+v", at, h.Pos)
 	}
 }
 

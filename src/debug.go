@@ -19,11 +19,12 @@ import (
 //	GAMEOFF_SHOT="120:out.png;200:out2.png"      frame:path (exits after the last)
 //	GAMEOFF_MENU=1                                start at the main menu, not in a run
 //	GAMEOFF_ROOM=3                                start the run at that room
-//	GAMEOFF_ELITE=rocketeer                       swap the room's elite (duelist, rocketeer, gunner)
+//	GAMEOFF_ELITE=rocketeer                       swap the room's elite (duelist, rocketeer, gunner, boss)
 //	GAMEOFF_ENEMIES=bomber,beamer                 replace the ordinary enemies (melee, ranged, bomber, beamer)
+//	GAMEOFF_BOSSMOVE=hole                         make the boss start a move now (blade, gunrush, gap, hole, whitehole, push, pull, nullify, ult); needs GAMEOFF_ELITE=boss or GAMEOFF_ROOM=6
 //	GAMEOFF_BALANCE=balance.toml                  load a balance file instead of the built-in one
 //
-// Actions: left right up down kick throw dash dim mom size force (or grav) time fill
+// Actions: left right up down kick throw dash dim mom size force (or grav) time fill credits
 // modifier (hold shift) ceil (hold Q) floor (hold E) pause
 // kill (every ordinary enemy) slay (everything, so the elite drops its key)
 // door (stand at the exit) key (stand on the dropped key)
@@ -72,6 +73,9 @@ func debugStart(a *App) {
 		if k := os.Getenv("GAMEOFF_ELITE"); k != "" {
 			a.world.SwapElite(k)
 		}
+		if k := os.Getenv("GAMEOFF_BOSSMOVE"); k != "" {
+			a.world.BossDo(k)
+		}
 		if k := os.Getenv("GAMEOFF_ENEMIES"); k != "" {
 			a.world.SetRegulars(strings.Split(k, ","))
 		}
@@ -108,6 +112,10 @@ func debugUpdate(a *App, in *game.Input, ui *uiInput) {
 			in.Dash = true
 		case "time":
 			in.Time = true
+		case "credits":
+			if a.scene != scCredits {
+				a.openCredits(a.scene)
+			}
 		case "modifier":
 			in.Modifier = true
 		case "ceil":

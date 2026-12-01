@@ -1,4 +1,4 @@
-# SHIFT - gameplay balance
+# Death & Metal - gameplay balance
 #
 # Every tunable gameplay number lives in this one file: health, speeds, damage,
 # cooldowns, costs, ranges and spawn rules for the hero, the powers, the enemies
@@ -18,7 +18,7 @@
 #   - schema_version changes only when keys are added, removed or renamed.
 #   - Purely visual numbers (particles, screen shake, colours) stay in code.
 
-schema_version = 2
+schema_version = 3
 
 # ---------------------------------------------------------------------------
 [world]
@@ -546,3 +546,135 @@ radius = 120.0
 damage = 26.0
 recovery = 0.95
 cooldown = 8.0
+
+# ---------------------------------------------------------------------------
+# The boss: a cybernetic human who has the hero's own powers. He is the only
+# thing in his room and holds its key. He chains moves into plans:
+#   blade    two sword hits, then a missile swarm
+#   gun_rush a burst of bullets, a gap close (quick, not announced), then one to
+#            three sword hits
+# and now and then casts one of the hero's powers. Each has a wind-up and an
+# opposite that cancels it:
+#   black hole / white hole  -> the hero's opposite hole, thrown onto it
+#   push / pull              -> the hero's opposite Momentum, cast just before it lands
+#   nullify pulse            -> slipping into a surface (Dimension) as the ring passes
+#   his ultimate             -> the hero's own ultimate, during the wind-up
+# If the hero keeps away he closes the gap on his own.
+[boss]
+name = "The Warden"
+room = 6                   # the room he holds instead of the usual enemies. It is the last room: its door is the exit
+hp = 600.0
+radius = 22.0
+height = 94.0
+move_speed = 215.0
+keep_min = 0.0
+keep_max = 100.0
+phase2_hp = 0.5            # below this share of his health he speeds up
+phase2_speed = 0.7         # ... his pauses and cooldowns are this share as long
+plan_pause = 0.9           # rest between two plans
+chain_windup = 0.3         # wind-up of the second and third hit of a chain
+chain_gap = 0.05           # pause between the moves of one plan
+stun_armor = 0.9           # hits that would stun him for less than this do not interrupt him
+ult_hp = [0.75, 0.35]      # he uses his ultimate each time his health falls below one of these
+
+[boss.weights]
+blade = 3.0
+gun_rush = 3.0
+hole = 1.6
+push = 1.6
+nullify = 1.0
+
+[boss.slash]
+min_range = 0.0
+max_range = 135.0
+windup = 0.45
+strike_time = 0.12
+lunge_speed = 420.0
+damage = 14.0
+reach = 62.0
+arc_dot = 0.3
+recovery = 0.7             # how long he is open after the last hit of a plan
+cooldown = 0.0
+
+[boss.gun]
+min_range = 120.0
+max_range = 760.0
+windup = 0.5
+aim_lock = 0.12
+burst = 5
+interval = 0.14
+damage = 7.0
+spread = 0.05
+recovery = 0.2
+cooldown = 0.0
+
+[boss.missiles]
+min_range = 0.0
+max_range = 900.0
+windup = 0.7
+count = 6
+salvo_time = 0.3
+fan = 0.9
+recovery = 0.9
+cooldown = 0.0
+
+[boss.gap_close]           # a dash to the hero that is not announced; the first hit follows it
+trigger_distance = 380.0   # farther than this for trigger_time and he closes in
+trigger_time = 1.2
+dash_speed = 2400.0
+dash_stop = 10.0
+follow_windup = 0.25       # the beat between landing and the first hit
+strike_time = 0.12
+damage = 14.0
+reach = 62.0
+arc_dot = 0.3
+recovery = 0.7
+cooldown = 3.0             # least time between two gap closes
+
+[boss.hole]                # a black hole or a white hole thrown at the hero
+windup = 0.9
+min_range = 90.0
+max_range = 700.0
+flight_time = 0.7          # the ball is visible this long before it opens
+life = 3.5
+pull_speed = 560.0         # the strongest drag on the hero, at the centre of the hole
+core_radius = 55.0
+core_damage = 10.0
+core_tick = 0.5
+black_chance = 0.5         # the rest are white holes
+recovery = 0.6
+cooldown = 9.0
+
+[boss.push]                # his Momentum: a shove that throws the hero away, or a pull
+windup = 0.85
+range = 480.0
+speed = 1500.0
+decay = 4.5                # per second: the shove carries about speed / decay units
+damage = 8.0
+wall_damage = 10.0         # extra when the shove slams him into a wall
+wall_speed = 500.0
+counter_window = 0.9       # the opposite Momentum cast this soon before it lands cancels it
+pull_chance = 0.4          # chance of a pull when the hero is farther than pull_from
+pull_from = 260.0
+stagger = 0.9              # how long a countered shove leaves him open
+recovery = 0.5
+cooldown = 7.0
+
+[boss.nullify]             # a pulse that switches the hero's powers off (the ultimate stays)
+windup = 1.1
+ring_speed = 650.0
+ring_radius = 560.0
+duration = 4.0
+first_delay = 6.0          # not before this long into the fight
+recovery = 0.6
+cooldown = 14.0
+
+[boss.ult]                 # his 4D shift: only the hero's own ultimate stops it
+windup = 2.6
+strike_time = 1.5          # time is frozen this long
+impact_at = 1.0            # when in that the blows land
+damage = 55.0              # nothing but the hero's ultimate prevents it
+clash_damage = 70.0        # what he takes when the hero's ultimate meets his
+clash_stagger = 1.8
+recovery = 1.0
+cooldown = 25.0

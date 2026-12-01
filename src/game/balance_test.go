@@ -43,6 +43,12 @@ func TestEveryBalanceNumberComesFromTheFile(t *testing.T) {
 		"Elites.Duelist.Slash.MinRange":  true,
 		"Elites.Rocketeer.Jump.MinRange": true,
 		"Elites.Gunner.Jump.MinRange":    true,
+		"Boss.KeepMin":                   true, // he wants to be close
+		"Boss.Slash.MinRange":            true,
+		"Boss.Slash.Cooldown":            true, // the boss has no move cooldowns on these: his plan decides
+		"Boss.Gun.Cooldown":              true,
+		"Boss.Missiles.MinRange":         true,
+		"Boss.Missiles.Cooldown":         true,
 	}
 	var walk func(v reflect.Value, path string)
 	walk = func(v reflect.Value, path string) {
@@ -91,7 +97,7 @@ func TestBalanceRejectsBadFiles(t *testing.T) {
 			return strings.Replace(s, "max_hp = 100.0", "max_hp = 0.0", 1)
 		}},
 		{"a wrong schema", "schema_version", func(s string) string {
-			return strings.Replace(s, "schema_version = 2", "schema_version = 7", 1)
+			return strings.Replace(s, "schema_version = 3", "schema_version = 7", 1)
 		}},
 		{"a chance above one", "chance", func(s string) string {
 			return strings.Replace(s, "block_chance = 0.7", "block_chance = 1.7", 1)
@@ -104,7 +110,8 @@ func TestBalanceRejectsBadFiles(t *testing.T) {
 		}},
 		{"a move without its table", "has no [elites.gunner.jump] table", func(s string) string {
 			i := strings.Index(s, "[elites.gunner.jump]")
-			return s[:i]
+			j := i + strings.Index(s[i:], "\n# ---") // the table runs to the next section divider
+			return s[:i] + s[j:]
 		}},
 		{"a table without its move", "does not list", func(s string) string {
 			return strings.Replace(s, `moves = ["gun", "jump"]`, `moves = ["gun"]`, 1)

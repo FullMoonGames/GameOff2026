@@ -3,6 +3,7 @@ package main
 import (
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	e "github.com/hajimehoshi/ebiten/v2"
@@ -158,4 +159,128 @@ func TestBrokenAudioIsSilentNotFatal(t *testing.T) {
 	muted.Muted = true
 	quiet := &Audio{settings: &muted, ready: true, pcm: broken.pcm}
 	quiet.Play(game.SndHit) // muted: returns before any device call
+}
+
+// The credits are one menu item away from the main menu and the pause menu, and
+// name every provider the game uses.
+func TestCreditsAreInBothMenusAndNameEveryProvider(t *testing.T) {
+	a := newApp(true)
+	open := func(m *listMenu) {
+		t.Helper()
+		for _, it := range m.items {
+			if it.label() == "Credits" {
+				it.activate()
+				return
+			}
+		}
+		t.Fatal("the menu has no Credits item")
+	}
+	open(a.mainMenu)
+	if a.scene != scCredits || a.credBack != scMenu {
+		t.Fatalf("the main menu should open the credits and return to it: scene %v, back %v", a.scene, a.credBack)
+	}
+	open(a.pauseMenu)
+	if a.scene != scCredits || a.credBack != scPause {
+		t.Fatalf("the pause menu should open the credits and return to it: scene %v, back %v", a.scene, a.credBack)
+	}
+	all := strings.Join(creditLines, "\n")
+	for _, want := range []string{
+		"Quaternius", "CC0", "Universal Animation Library", "Universal Base Characters",
+		"Modular Character Outfits", "Cyberpunk Game Kit", "Ebitengine", "toml", "pulse", "Blender",
+	} {
+		if !strings.Contains(all, want) {
+			t.Errorf("the credits should mention %q", want)
+		}
+	}
+}
+
+func TestTheCreditsRollAndCloseBackToWhereTheyWereOpened(t *testing.T) {
+	a := newApp(true)
+	a.openCredits(scPause)
+	start := a.credScroll
+	for range 90 {
+		a.updateCredits(uiInput{})
+	}
+	if a.credScroll <= start {
+		t.Fatal("the credits should roll")
+	}
+	// A press right after opening does not close them (it is the press that opened them)...
+	b := newApp(true)
+	b.openCredits(scMenu)
+	b.updateCredits(uiInput{Select: true})
+	if b.scene != scCredits {
+		t.Fatal("the key that opened the credits must not close them at once")
+	}
+	// ...but a later one does.
+	a.updateCredits(uiInput{Back: true})
+	if a.scene != scPause {
+		t.Fatalf("closing returns to the pause menu, got scene %v", a.scene)
+	}
+	// The roll stops with the last line on screen.
+	for range 60 * 120 {
+		b.updateCredits(uiInput{})
+	}
+	if b.credScroll > creditsLength()+game.ScreenH {
+		t.Errorf("the roll should stop, scrolled %.0f of %.0f", b.credScroll, creditsLength())
+	}
+}
+
+// The game ends when the hero walks out of the boss's room: the credits roll, the
+// save is gone, and closing the credits returns to the main menu.
+func TestWalkingOutOfTheBossRoomEndsTheGame(t *testing.T) {
+	a := newApp(true)
+	a.startRun(game.SaveData{Room: 6, HP: 100, Energy: 3})
+	a.hasSave = true
+	if a.world.Boss() == nil {
+		t.Fatal("room 6 should hold the boss")
+	}
+	a.world.Slay(true)
+	for range 10 {
+		a.Update()
+	}
+	// Pick up the key he dropped, then walk into the door.
+	a.world.Teleport(a.world.Key.Pos.X, a.world.Key.Pos.Y)
+	for range 5 {
+		a.Update()
+	}
+	if !a.world.HasKey || !a.world.DoorOpen() {
+		t.Fatal("setup: the hero should hold the key and the door should be open")
+	}
+	if a.scene != scPlay {
+		t.Fatalf("the credits wait for the exit, scene %v", a.scene)
+	}
+	a.world.Teleport(game.DoorX(), 10)
+	for range 3 {
+		a.Update()
+	}
+	if a.scene != scCredits || a.credBack != scMenu || !a.world.Escaped {
+		t.Fatalf("walking out should end the game and roll the credits: scene %v, back %v, escaped %v", a.scene, a.credBack, a.world.Escaped)
+	}
+	if a.hasSave {
+		t.Error("a finished game has no save to continue")
+	}
+	a.credFrames = creditFadeIn + 1
+	a.updateCredits(uiInput{Select: true})
+	if a.scene != scMenu {
+		t.Fatalf("closing the credits returns to the main menu, scene %v", a.scene)
+	}
+	for range 30 {
+		a.Update()
+	}
+	if a.scene != scMenu {
+		t.Fatalf("the game does not start again by itself, scene %v", a.scene)
+	}
+}
+
+func TestClearingAFinishedGameDeletesTheSave(t *testing.T) {
+	s := &store{dir: t.TempDir()}
+	s.saveGame(game.SaveData{Room: 6, HP: 50})
+	if _, ok := s.loadGame(); !ok {
+		t.Fatal("setup: the save should load")
+	}
+	s.clearGame()
+	if _, ok := s.loadGame(); ok {
+		t.Error("the save should be gone")
+	}
+	s.clearGame() // nothing to delete: not an error
 }

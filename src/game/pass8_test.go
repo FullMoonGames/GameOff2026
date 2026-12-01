@@ -746,6 +746,9 @@ func countKinds(w *World) (n map[EnemyKind]int) {
 
 func TestBombersAndBeamersJoinTheRoomsInTurn(t *testing.T) {
 	for room := 1; room <= 12; room++ {
+		if room == bal.Boss.Room {
+			continue // the boss fights alone (see boss_test.go)
+		}
 		w := NewWorld()
 		w.Enemies = nil
 		w.startRoom(room)

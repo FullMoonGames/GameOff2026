@@ -54,7 +54,8 @@ var heroAnim = struct {
 	Blitz: "Punch_Jab",
 }
 
-// heroTint lifts the white model: the studio light renders it grey.
+// heroTint lifts the hero a little: the studio light renders the model darker than it is.
+// His black outfit stays dark on purpose; the pale skin and the cyan outline carry him against the floor.
 var heroTint = [4]float32{1.5, 1.5, 1.55, 1}
 
 // action is a one-shot hero animation, started by play.
@@ -120,6 +121,7 @@ var (
 	sprites     *SpriteSet // the hero (white)
 	foes        *SpriteSet // the enemies (red)
 	drones      *SpriteSet // the bomber and beamer drones
+	bosses      *SpriteSet // the boss
 	spritesOnce sync.Once
 )
 
@@ -134,6 +136,9 @@ func ensureSprites() {
 		}
 		if f := spriteFS("drone"); f != nil {
 			drones = loadSprites(f, "Bomber_Idle", "Beamer_Idle")
+		}
+		if f := spriteFS("boss"); f != nil {
+			bosses = loadSprites(f, bossIdle, bossWalk, bossRun)
 		}
 	})
 }

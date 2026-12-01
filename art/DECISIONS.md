@@ -643,6 +643,8 @@ is seen in game. Changing any of them means re-rendering (see "Re-rendering" in 
 ---
 
 ### D-053 The hero is white, the enemies are the same model in red, and enemies are sprites too
+- **Superseded in part by D-062 (2026-11-29):** the model is now the hooded outfit, black for the hero and red for the
+  enemies. The sizes, the tints per kind and the reasoning below still stand.
 - **Date / status:** 2026-11-20, Provisional. Requested by the owner after playing the first sprite build: enemies
   looked bigger than the hero, they asked for the enemies to use the models too, the hero white and the enemies
   some other colour.
@@ -742,12 +744,183 @@ is seen in game. Changing any of them means re-rendering (see "Re-rendering" in 
   wall, status lights that blink out of step. Everything is drawn through `drain`, so it goes grey with the rest of
   the world in a time shift. The glass shimmers a little.
 - **Colours:** Each room has three glow colours (`roomThemes`): room 1 cyan (back windows), magenta (side windows)
-  and violet; the next rooms cycle through violet, blue, lime and cyan. They are cool on purpose: the enemies
+  and violet; the next rooms cycle through violet, blue, lime and cyan; the boss room (D-059) is hot magenta and violet.
+  They are cool on purpose: the enemies
   are red, orange and yellow and the hero's attacks are warm, so a warm backdrop would hide them.
 - **Not done:** Rendered 3D props from the Cyberpunk Game Kit (computers, TVs, signs, pipes, crates) placed along
   the walls; a ceiling; a neon bloom pass (D-003); different room shapes.
 - **To change:** Colours: `roomThemes`; window layout: `roomWindows`; brightness of the glass: `window`; the lower
   wall, pipes and lights: `roomDetail`; the floor: `roomFloor`.
+
+### D-059 The boss fight: The Warden, a cybernetic human with the hero's powers
+- **Date / status:** 2026-11-29, Provisional (all numbers untuned first guesses). Owner's brief: a human, cybernetic
+  boss who can nullify the hero's powers (on a cooldown), has the ultimate the hero has (countered only by the hero's
+  own), throws black and white holes and pushes, with telegraphed animations; each of his attacks is cancelled by
+  doing the opposite. Besides those: two sword hits then a missile swarm; bullets, then a quick unannounced gap close,
+  then one to three sword hits, the animations chained; he closes the gap on a hero who runs.
+- **Decision:** `src/game/boss.go`, on the elite state machine, with a **plan queue** so moves chain into combos. His
+  numbers are the `[boss]` tables of `balance.toml` (schema 3). He holds room 6 alone and drops its key; his defeat
+  shows a victory banner (the game goes on). The counters: a hole is cancelled by the hero's opposite hole put near it
+  (both annihilate and pay the hero); a push by the opposite Momentum cast up to 0.9 s before it lands (a pull by a
+  push); the nullify ring by being in a surface as it passes; his ultimate only by the hero's ultimate during its
+  2.6 s wind-up (he takes 70 and is staggered), otherwise 55 damage that nothing else avoids. His ultimate is fair on
+  purpose: the hero's gauge is filled when it starts, and he does not start one while the hero's powers are nullified.
+  The nullify does not switch off the ultimate. Gap close: any time the hero stays over 380 units away for 1.2 s,
+  after bullets, and at the start of the blade plan from range; the dash is not announced, the hit that follows is.
+- **Armour:** a kick's stun, the coin's binding and a gravity field's pull do not interrupt him mid-plan (the free,
+  spammable tissue throw bound him for 0.7 s and cut every plan short in a simulated fight). Only real stuns
+  (Momentum crashes, the hero's ultimate) do.
+- **Telegraphs:** every move has a wind-up of at least 0.25 s with a floating label in the power's colour, and the HUD
+  names the answer under his bar ("Black hole: throw a WHITE hole onto it"). The hole is drawn like the hero's with a
+  red edge, the pulse is a red ring across the floor, and his ultimate is a closing white ring, a banner and a screen
+  wash, then time stops and four copies strike.
+- **Left out:** phases that change the arena; a boss intro; a death animation (the model has one); a second boss; music.
+  Pull is a variant of his push (a 40% chance from range), which the brief did not ask for.
+- **To change:** numbers in `[boss]`; which plans exist and their weights: `bossPick` and `[boss.weights]`; a new power:
+  an `eliteMove`, a `bossBegin` label, a release in `eliteWindup` and its counter in `boss.go`. To try one now:
+  `GAMEOFF_ELITE=boss GAMEOFF_BOSSMOVE=<move>` (see DEVELOPING.md).
+
+### D-060 The boss's look: the Cyberpunk Game Kit's `Character`, recoloured
+- **Date / status:** 2026-11-29, Provisional. A model swap and a recolour, done at the owner's request for art from
+  public sources.
+- **Decision:** The boss is `Character` from Quaternius's Cyberpunk Game Kit (CC0): an armoured soldier with robot
+  legs, an arm cannon pose and a blade, which already has the clips he needs. Recoloured in Blender
+  (`art/scripts/render_boss.py`, `BOSS_COLORS`): crimson jacket, dark steel, a cyan blade. Scaled up 1.5x (the model
+  is 1.36 m tall) to about 1.95 m, a little taller than the hero. Rendered in the hero's view and pixel density on a
+  192 px frame, the long clips at half rate, packed with `go run ./cmd/packhero -boss` into `src/game/assets/boss`
+  (815 frames, 16 MB). The feet and standing height are measured from a probe render, not the mesh bounds (a skinned
+  model's own bounds are its rest pose; the kit also ships a 2 m helper sphere with the model, hidden here).
+- **Clips (stock, unedited):** `Idle_Sword`, `Walk`, `Run`, `Sword_Slash` (the wind-up plays up to its widest
+  frame, the follow-through during his recovery), `Idle_Gun_Pointing`, `Gun_Shoot`, `Roll` (the gap close, played
+  over the dash), `Interact` (an arm out: missiles and every power), `HitRecieve`. Without the sprites he is
+  drawn as the red humanoid or the procedural figure.
+- **To change:** the model, colours or scale: `render_boss.py`, then `packhero -boss`; which clip plays when:
+  `bossPlaying` in `boss_render.go`. The `Death` clip is unused.
+
+### D-061 Sourcing art online, credits, and the costume gap
+- **Date / status:** 2026-11-29. The owner asked for player and enemy costumes from public sources, credited.
+- **Credits:** `CREDITS.md` (full) and a Credits item in the main menu (`src/credits.go`, short) list every
+  third-party asset and library, with licences checked against the licence files (the Quaternius packs were
+  CC0 1.0 when downloaded; the libraries are Apache-2.0, MIT and BSD-3-Clause). The rule stays: only CC0 and CC-BY; a
+  CC-BY asset needs its author, title, link and licence in `CREDITS.md`. `art/ASSETS.md` stays the ledger.
+- **Costumes: resolved by the owner (D-062).** The first idea, Quaternius's Modular Character Outfits pack, has its free
+  download behind an itch.io checkout step that cannot be scripted fairly, and its outfits are fantasy. The owner
+  supplied `art/source/blackclothed.glb` instead. Rejected sources are listed in the ledger (OpenGameArt blocked
+  automated downloads; paid listings).
+- **To change:** `CREDITS.md` and `credits.go` together.
+
+### D-062 The hero and the enemies wear the hooded outfit (`blackclothed.glb`)
+- **Date / status:** 2026-11-29, Provisional. The owner added `art/source/blackclothed.glb` (fantasy clothes did not suit
+  the theme; this one does) and asked to move forward with it. It replaces the bare white and red mannequins of D-053
+  for both the hero and the enemies. An art swap: the clips are the same stock ones, unedited.
+- **What it is:** a 65-bone humanoid with the whole Universal Animation Library clip set inside it, so no separate
+  animation file is needed (`render_catalogue.py <model> self <out>`). By its material and texture names it is
+  Quaternius's Universal Base Characters (Regular Male) in the Ranger outfit of Modular Character Outfits - Fantasy, in
+  black (the ledger says what is still to confirm about its origin). It is a hood, a jacket and boots, which matches
+  the hoodie or jacket direction of D-045.
+- **The look:** the hero is near-black (`outfit` 0.09, 0.09, 0.14) with a **light cyan outline**, so the silhouette
+  reads against the dark floor. The enemies are the same model with a red outfit and a warm outline, and the kinds are
+  still told apart by `foeTint`. Both are rendered with `RENDER_COLORS` and `RENDER_OUTLINE`, which also drop the
+  outfit's image nodes: Workbench paints its roughness map as colour otherwise (a flat yellow-green in the first test
+  render). Hero 1135 frames (16 MB), enemies 1085 frames (15 MB), packed with `go run ./cmd/packhero` and `-foe`.
+- **Left out:** a hood-up and hood-down choice; the model has no sword or gun in hand (the elite's blade is still drawn
+  only on the fallback figure); different outfits per enemy kind.
+- **To change:** the colours and outline, or the clip lists: `art/scripts/render_costumes.sh` (the hero is
+  `RENDER_COLORS="outfit=0.09,0.09,0.14" RENDER_OUTLINE=0.55,0.9,1.0`, the enemies `outfit=0.5,0.06,0.09` and
+  `1.0,0.5,0.45`), then re-run the packer; another model: `render_catalogue.py`.
+
+### D-063 Credits: a rolling screen from both menus, and at the end
+- **Date / status:** 2026-11-29, Provisional. The owner asked for every animation and asset provider to be credited,
+  at the end of the game and as an option in the main and pause menus.
+- **Decision:** `src/credits.go`: a **rolling credits screen** (the text moves up at 46 px a second and stops with the
+  last line in the middle; Enter or Esc closes it, but not in its first half second, so the press that opened it
+  does not). It opens from a **Credits** item in the main menu and in the pause menu (and returns to where it was
+  opened), and **automatically at the end of the game** (D-064: walking out of the boss room), which then returns to
+  the main menu. It names Quaternius for the Universal Animation Library (all animations), Universal Base Characters,
+  Modular Character Outfits and the Cyberpunk Game Kit, with the CC0 licence, and the code libraries with their
+  licences. `CREDITS.md` has the same list with links. A debug action `credits` opens it
+  (`GAMEOFF_SCRIPT="30:credits"`).
+- **To change:** the text: `creditLines` (and `CREDITS.md`); the speed: `creditSpeed`.
+
+### D-064 The game is five rooms of enemies, then the boss, then it ends
+- **Date / status:** 2026-11-30, Provisional. The owner fixed the game at five levels of enemies with the boss at the end,
+  before packaging it. Until now the rooms went on without end after the boss.
+- **Decision:** Rooms 1 to 5 are the ordinary rooms (an elite with the key plus a growing crowd; bombers from room 2,
+  beamers from room 3) and **room 6 is the boss alone** (`boss.room` in the balance file, which is also the last room:
+  `World.FinalRoom`). Beating him drops the key as before, but his door is **the exit**: walking through it sets
+  `World.Escaped`, and the app ends the run (`App.endRun`): the credits roll, the **save is deleted** (a finished
+  game has nothing to continue), and closing the credits returns to the main menu. The HUD's room track ends in
+  `EXIT`, the objective reads "Escape: go through the door", and the door banner "THE EXIT IS OPEN". A save from the
+  old endless version that points past room 6 loads into the boss room.
+- **Left out:** a "game complete" mark or best-score list (the aura score is not kept); a New Game Plus; a way to play
+  on after the boss. Five rooms of enemies is read as rooms 1 to 5 plus the boss's room 6; making the boss room 5
+  (four rooms of enemies) is the one number `boss.room`.
+- **To change:** `boss.room` in `balance.toml`; the ending: `App.endRun`, `World.escape`.
+
+### D-065 The Windows release: one self-contained exe
+- **Date / status:** 2026-11-30, Provisional. The owner asked for a proper, standalone package with no extra
+  dependencies, once the game was fixed at five rooms and the boss.
+- **Decision:** `scripts/package.ps1` (`-Version`, `-SkipTests`) runs the tests (a real failure stops it; a Windows
+  "cannot delete the temporary test binary" notice does not), builds `SHIFT.exe` and writes
+  `dist/SHIFT-<version>-windows-amd64/` with the exe, a player `README.txt` and `CREDITS.md`, a `.zip` and a SHA-256
+  file. The exe: Go with cgo off (so no C runtime), `-H=windowsgui` (no console window), `-s -w -trimpath` (smaller,
+  no build paths in it), the version stamped in (`-X main.version`, shown small on the main menu), an **icon, version
+  information and manifest** (`src/winres/winres.json`, made into `rsrc_windows_amd64.syso` by the go-winres tool and
+  committed, so a plain `go build` has them without the tool; the script regenerates it if the tool is there), a
+  window icon set at run time from the same `src/icon.png`, and the window title "SHIFT". The icon is drawn by
+  `go run ./cmd/mkicon` from the hero's own sprite, so there is no outside art in it. All sprites and the balance file
+  are embedded; nothing is read from beside the exe except the player's own save and settings in `%APPDATA%`.
+- **Checked:** `src/cmd/checkexe` reads the exe's import table and fails on a DLL that does not ship with Windows,
+  on a console subsystem, and on a missing icon or version resource. As a stronger test the packaged exe was launched
+  from the package folder and its 82 loaded modules listed: all Windows system DLLs and GPU drivers, apart from the
+  antivirus's own hook on this machine. It was also run straight into the boss room from the package folder
+  (`GAMEOFF_ROOM=6`) to see that every sprite comes out of the exe itself. 54 MB exe, 47 MB zip.
+- **Not done:** code signing (so Windows SmartScreen shows "unknown publisher"; the player README says what to click);
+  Linux and macOS builds (they need cgo and system graphics libraries); Steam packaging; the debug environment
+  variables (`GAMEOFF_*`) are still read in release builds, which is harmless and handy. The installer came next
+  (D-066): this entry's folder and zip are now the portable version.
+- **To change:** the version: `-Version`; icon: `cmd/mkicon` then re-run; the version resource: `winres/winres.json`;
+  the package contents: `scripts/package.ps1`.
+
+### D-066 The installer: `SHIFT-Setup-<version>.exe`
+- **Date / status:** 2026-11-30, Provisional. The owner said players cannot be asked to run commands: they need a
+  setup file that installs the game, after which `SHIFT.exe` is in the installed folder.
+- **Decision:** An **Inno Setup 6** installer (`installer/shift.iss`, built by `scripts/package.ps1`, which now ends
+  with the compile; `-NoInstaller` skips it). The wizard: install folder, an optional desktop shortcut (off by
+  default), "launch SHIFT" on the last page. It installs `SHIFT.exe`, `README.txt` and `CREDITS.md`, adds a Start Menu
+  shortcut and an entry in Windows' installed apps with the game's icon, and writes an uninstaller (`unins000.exe`)
+  that also asks whether to delete the save and settings in `%APPDATA%\GameOff2026` (they are kept by default, and a
+  silent uninstall keeps them). **Per-user by default** (`%LOCALAPPDATA%\Programs\SHIFT`, no administrator rights);
+  the first dialog offers "for all users" (Program Files). 64-bit only, LZMA2-compressed (45.8 MB). An upgrade over an
+  older version uses the same `AppId` (never change it: `2B742434-755A-4FD5-99F8-B76FD8C4D45F`) and closes a running
+  game first. The installer's icon is `installer/shift.ico`, written by `go run ./cmd/mkicon` with the window icon.
+- **Why Inno Setup:** it is the usual free tool for a normal Windows setup wizard, needs nothing on the player's
+  machine, and the setup it builds is a single file. WiX needs MSI tooling and NSIS has an older wizard. It is a
+  build tool only: installed with `winget install JRSoftware.InnoSetup --source winget --scope user` (no admin).
+  It is credited in `CREDITS.md` and the in-game credits.
+- **Tested** (2026-11-30, on the owner's machine): a silent install into a scratch folder gave `SHIFT.exe`, the
+  readme, the credits and the uninstaller there; the Start Menu shortcut pointed at it; the installed-apps entry
+  read "SHIFT 0.1.0, Full Moon Games"; the installed game ran (title "SHIFT"); the silent uninstall removed the
+  folder, the shortcut and the registry entry. The wizard pages themselves were not looked at.
+- **Not done:** code signing (SmartScreen will warn about the setup too; a certificate costs money); a per-language
+  wizard; a start-with-Windows option; auto-update; Linux and macOS installers.
+- **To change:** the pages, folders and shortcuts: `installer/shift.iss`; the version: `-Version`.
+
+### D-067 The game is called Death & Metal
+- **Date / status:** 2026-11-30. The owner renamed the game and asked that the old branding no longer show: the title
+  "SHIFT", the tagline "Reality warper. Aura farmer." and the premise wording. The README says instead that the game
+  answers the jam's theme, Shift, with **physical concept shifts**.
+- **Decision:** The name players see is **Death & Metal**: the main menu title, the window title, the credits, the
+  installer and uninstaller, the Start Menu shortcut, the installed-apps entry and the exe's version information. The
+  tagline under the menu title is gone (the layout needed nothing in its place). **File and folder names are
+  `DeathAndMetal`** (`DeathAndMetal.exe`, `DeathAndMetal-Setup-<version>.exe`, `%LOCALAPPDATA%\Programs\DeathAndMetal`,
+  `installer/deathandmetal.iss`), because an ampersand and spaces in paths trouble scripts and command lines.
+- **Kept on purpose:** the *powers* are still called shifts (Dimension, Momentum, Size and Gravity shift, and the 4D
+  time shift), as the README's theme line says. The jam theme "SHIFT" in `docs/DESIGN.md` is history. The save and
+  settings folder is still `%APPDATA%\GameOff2026` (renaming it would orphan existing saves), and the Go module and
+  the repository keep their names. The earlier entries in this log (D-065, D-066) say `SHIFT.exe` as it was then.
+- **To change:** the title text: `app.go` (menu), `main.go` (window), `credits.go`; the installer: `installer/deathandmetal.iss`
+  (`AppName`, `AppFile`); the exe: `$name` in `scripts/package.ps1`; the version resource: `src/winres/winres.json`.
 
 ## Open questions
 

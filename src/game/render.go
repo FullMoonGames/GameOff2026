@@ -116,6 +116,7 @@ func (w *World) Draw(dst *ebiten.Image) {
 	sprites.pump(80)
 	foes.pump(80)
 	drones.pump(80)
+	bosses.pump(80)
 	pn := w.newPainter(dst)
 	dst.Fill(colBase)
 	pn.room(w)
@@ -161,6 +162,7 @@ func (w *World) Draw(dst *ebiten.Image) {
 		it.fn()
 	}
 	pn.beams(w)
+	pn.bossFX(w)
 
 	pn.effects(w)
 	w.drawHUD(dst, pn)
@@ -179,6 +181,9 @@ func (pn *painter) room(w *World) {
 
 	// Bright windows, lit floor and wall details (render_room.go).
 	th := themeFor(w.Room)
+	if w.Boss() != nil {
+		th = bossTheme // his room has its own colours
+	}
 	pn.roomFloor(th)
 	pn.roomWindows(th)
 	pn.roomDetail(th)

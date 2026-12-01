@@ -37,6 +37,9 @@ var roomThemes = []roomTheme{
 	{neonLime, neonBlue, neonCyan},
 }
 
+// bossTheme colours the boss's room: hot magenta and violet, away from the enemies' reds and oranges.
+var bossTheme = roomTheme{neonMagenta, neonViolet, neonBlue}
+
 func themeFor(room int) roomTheme {
 	return roomThemes[((room-1)%len(roomThemes)+len(roomThemes))%len(roomThemes)]
 }

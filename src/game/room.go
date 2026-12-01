@@ -23,12 +23,17 @@ func (w *World) DoorOpen() bool { return w.HasKey && len(w.Enemies) == 0 }
 // Objective is the short instruction shown in the HUD.
 func (w *World) Objective() string {
 	switch {
+	case w.DoorOpen() && w.FinalRoom():
+		return "Escape: go through the door"
 	case w.DoorOpen():
 		return "Go through the door"
 	case w.Key != nil:
 		return "Pick up the key"
 	case w.HasKey:
 		return "Defeat the remaining enemies"
+	}
+	if w.Boss() != nil {
+		return "Defeat " + w.Boss().el.cfg.Name
 	}
 	for _, e := range w.Enemies {
 		if e.el != nil && e.el.hasKey {
@@ -76,13 +81,38 @@ func (w *World) updateRoom() {
 	open := w.DoorOpen()
 	if open && !w.doorShown {
 		w.doorShown = true
-		w.banner("DOOR UNLOCKED", 1.6)
+		if w.FinalRoom() {
+			w.banner("THE EXIT IS OPEN", 1.8)
+		} else {
+			w.banner("DOOR UNLOCKED", 1.6)
+		}
 		w.ring(Vec3{DoorX(), 10, 70}, 20, colGreen, 300, 3)
 		w.sound(SndDoor)
 	}
 	if open && !h.Phased && h.Pos.Y <= r.DoorDepth && math.Abs(h.Pos.X-DoorX()) <= r.DoorHalfWidth {
-		w.enterNextRoom()
+		if w.FinalRoom() {
+			w.escape()
+		} else {
+			w.enterNextRoom()
+		}
 	}
+}
+
+// FinalRoom reports whether this is the last room of the game: the boss's. Its door is the
+// way out of the lab, not a way to another room.
+func (w *World) FinalRoom() bool { return w.Room >= bal.Boss.Room }
+
+// escape ends the game: the hero walks out of the door of the last room.
+func (w *World) escape() {
+	if w.Escaped {
+		return
+	}
+	w.Escaped = true
+	w.Hero.invuln = 99
+	w.flashWith(0.8, colWhite.R, colWhite.G, colWhite.B)
+	w.banner("YOU ESCAPED", 4)
+	w.sound(SndDoor)
+	w.sound(SndFinisher)
 }
 
 // enterNextRoom takes the hero through the door: a little health and energy
@@ -102,14 +132,19 @@ func (w *World) enterNextRoom() {
 // SwapElite replaces this room's elite with another kind (a developer hook for
 // trying each elite without playing up to its room). It reports whether it did.
 func (w *World) SwapElite(key string) bool {
-	if bal.Elite(key) == nil {
+	if bal.Elite(key) == nil && key != "boss" {
 		return false
 	}
 	old := w.Elite()
 	if old == nil {
 		return false
 	}
-	ne := newElite(key, old.Pos, 1+bal.Rooms.HPScalePerRoom*float64(w.Room-1))
+	var ne *Enemy
+	if key == "boss" {
+		ne = newBoss(old.Pos)
+	} else {
+		ne = newElite(key, old.Pos, 1+bal.Rooms.HPScalePerRoom*float64(w.Room-1))
+	}
 	for i, e := range w.Enemies {
 		if e == old {
 			w.Enemies[i] = ne
