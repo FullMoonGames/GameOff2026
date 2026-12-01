@@ -1,11 +1,11 @@
 {
- "frame": 137,
+ "frame": 135,
  "anchor": [
   65,
-  111.9
+  110.9
  ],
  "pixels_per_metre": 61.53846153846153,
- "hero_height_m": 1.82,
+ "hero_height_m": 1.83,
  "elevation_deg": 28,
  "view_metres": 2.6,
  "dirs": [
@@ -20,7 +20,7 @@
    "frames": 9,
    "fps": 24,
    "loop": false,
-   "contact": 0
+   "contact": 3
   },
   "Idle_Loop": {
    "frames": 31,
@@ -32,13 +32,13 @@
    "frames": 25,
    "fps": 12,
    "loop": false,
-   "contact": 8
+   "contact": 9
   },
   "PickUp_Table": {
    "frames": 21,
    "fps": 24,
    "loop": false,
-   "contact": 5
+   "contact": 6
   },
   "Pistol_Shoot": {
    "frames": 16,

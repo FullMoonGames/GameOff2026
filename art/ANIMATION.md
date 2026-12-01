@@ -254,7 +254,7 @@ go run ./cmd/animcat                                  # overview: all clips play
 go run ./cmd/animcat -clip Punch_Cross -face E        # open one clip facing east
 go run ./cmd/animcat -dir <path to a render folder>   # a different catalogue
 ```
-Add `%LOCALAPPDATA%\Programs\Go\bin` to PATH if `go` is not found (see README).
+Add `%LOCALAPPDATA%\Programs\Go\bin` to PATH if `go` is not found (see DEVELOPING.md).
 
 | Where | Keys |
 |---|---|
@@ -594,6 +594,8 @@ The engine is still undecided (O-001).
 
 | Date | Change |
 |---|---|
+| 2026-11-29 | The hero and the enemies wear the hooded outfit from `art/source/blackclothed.glb` (D-062), rendered by `art/scripts/render_costumes.sh` with the Universal Animation Library clips that come inside the model, unedited; credits roll in game (D-063).
+| 2026-11-29 | The boss (D-059, D-060): the Cyberpunk Game Kit `Character`, recoloured, rendered by `render_boss.py` and packed with `packhero -boss`; clips `Idle_Sword`, `Walk`, `Run`, `Sword_Slash`, `Idle_Gun_Pointing`, `Gun_Shoot`, `Roll`, `Interact`, `HitRecieve` used unedited. Sourcing and credits: D-061. |
 | 2026-11-23 | The bomber and beamer are flying drones from the Cyberpunk Game Kit (D-057): `render_drone.py`, `packhero -drone`, `src/game/drones.go`. Room art (D-058) is vector drawing, no animation. |
 | 2026-11-20 | Design rule "the rule of cool" (D-039): no exaggerated motion, no effort. Dodge is an arms-down Ali-style glide (D-040); impact from timing and the world (D-041); Skill 2 is a standing shove, no jump (D-042); movement clip reopened (O-011). Section 10.0 added; 10.1, 10.2 and 12 updated. |
 | 2026-11-20 | Reviewed the closest stock clips on rendered frames (D-038): Jump_Loop arms for the shove, Spell_Simple_Shoot for the point shot, Punch_Cross for the ultimate. Contact-sheet tool added. |
