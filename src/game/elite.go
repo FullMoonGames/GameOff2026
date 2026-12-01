@@ -30,10 +30,15 @@ const (
 	mvJump
 	mvGun
 	mvMissiles
+	mvGap     // boss only: the unannounced dash that closes the distance
+	mvHole    // boss only: a black or white hole
+	mvPush    // boss only: a Momentum push or pull
+	mvNullify // boss only: the pulse that switches the hero's powers off
+	mvUlt     // boss only: his 4D shift
 	mvCount
 )
 
-var eliteMoveNames = [mvCount]string{"slash", "dodge_attack", "jump", "gun", "missiles"}
+var eliteMoveNames = [mvCount]string{"slash", "dodge_attack", "jump", "gun", "missiles", "gap_close", "hole", "push", "nullify", "ult"}
 
 type elPhase int
 
@@ -73,6 +78,7 @@ type elite struct {
 	landT         float64 // seconds since a jump landed (animation)
 	hasKey        bool
 	rolled        map[*Projectile]bool
+	boss          *bossAI // set for the boss: his plans and cooldowns (boss.go)
 }
 
 // newElite builds the elite kind named key ("duelist", "rocketeer", "gunner").
@@ -129,6 +135,9 @@ func (el *elite) spec(mv eliteMove) (minR, maxR, windup, cooldown float64) {
 // committed reports whether the elite is in the middle of a jump, which nothing
 // short of damage can interrupt (it cannot block or dodge either).
 func (el *elite) committed() bool {
+	if el.boss != nil && el.move == mvUlt && (el.phase == epWindup || el.phase == epAct) {
+		return true // nothing but the hero's own ultimate stops his
+	}
 	return el.phase == epJumpWind || el.phase == epAir || el.phase == epJumpRecover
 }
 
@@ -169,6 +178,9 @@ func (el *elite) interrupt() {
 		el.gap = max(el.gap, 0.4)
 	}
 	el.phase, el.shots, el.locked = epChase, 0, false
+	if el.boss != nil {
+		el.boss.plan = nil
+	}
 }
 
 // absorb applies the elite's defences to a hit. It reports false when the hit is
@@ -194,7 +206,11 @@ func (el *elite) absorb(w *World, e *Enemy, dmg float64, knock Vec3, stun float6
 	case el.committed():
 		return dmg, knock.Scale(c.PushScale), 0, true // heavy: it cannot be stunned out of a jump
 	}
-	return dmg, knock.Scale(c.PushScale), stun * c.StunScale, true
+	stun *= c.StunScale
+	if el.boss != nil && stun < el.boss.cfg.StunArmor*c.StunScale {
+		stun = 0 // a kick does not stop the boss mid-plan
+	}
+	return dmg, knock.Scale(c.PushScale), stun, true
 }
 
 // untouchable reports whether the enemy is in the untouchable part of a dodge.
@@ -217,15 +233,35 @@ func (e *Enemy) stunScale() float64 {
 }
 
 // bind holds the enemy still for secs seconds (less for an elite).
-func (e *Enemy) bind(secs float64) { e.bound = max(e.bound, secs*e.stunScale()) }
+func (e *Enemy) bind(secs float64) {
+	if e.isBoss() {
+		if e.el.phase != epChase {
+			return // a binding cannot stop the boss mid-plan
+		}
+		secs *= 0.3
+	}
+	e.bound = max(e.bound, secs*e.stunScale())
+}
+
+// heldDown reports whether an elite is stopped by what was done to it. The boss is
+// armoured: being bound or pulled never interrupts him, only a real stun does.
+func (e *Enemy) heldDown() bool {
+	if e.isBoss() {
+		return e.stun > 0 || (e.bound > 0 && e.el.phase == epChase)
+	}
+	return e.Disabled()
+}
 
 // eliteUpdate runs one frame of an elite.
 func (e *Enemy) eliteUpdate(w *World, dt float64) {
 	el := e.el
 	e.ghost = e.Pos
 	el.tick(dt)
+	if el.boss != nil {
+		e.bossTick(w, dt)
+	}
 	e.want = Vec3{}
-	if e.Disabled() && !el.committed() {
+	if e.heldDown() && !el.committed() {
 		el.interrupt()
 	} else {
 		e.eliteThink(w, dt)
@@ -251,15 +287,26 @@ func (e *Enemy) eliteThink(w *World, dt float64) {
 	switch el.phase {
 	case epChase:
 		e.atkDir = dir
-		e.eliteChase(w, dt, dist, dir)
+		if el.boss != nil {
+			e.bossChase(w, dt, dist, dir)
+		} else {
+			e.eliteChase(w, dt, dist, dir)
+		}
 	case epWindup:
+		if el.boss != nil {
+			e.bossWindupFX(w)
+		}
 		e.eliteWindup(w, dt, dir)
 	case epAct:
 		e.eliteAct(w, dt)
 	case epRecover:
 		e.atkDir = el.dir
 		if el.timer -= dt; el.timer <= 0 {
-			el.phase, el.gap = epChase, bal.Elites.Common.AttackPause
+			if el.boss != nil {
+				e.bossNext(w)
+			} else {
+				el.phase, el.gap = epChase, bal.Elites.Common.AttackPause
+			}
 		}
 	case epDodge:
 		c := bal.Elites.Common
@@ -419,6 +466,20 @@ func (e *Enemy) eliteWindup(w *World, dt float64, dir Vec3) {
 		// The whole salvo leaves the launcher on the same frame.
 		el.shots = 1
 		el.enter(epAct, el.cfg.Missiles.SalvoTime)
+	case mvHole:
+		e.bossThrowHole(w)
+		el.enter(epAct, 0.3)
+	case mvPush:
+		e.bossShove(w)
+		if el.phase == epWindup { // not countered
+			el.enter(epAct, 0.3)
+		}
+	case mvNullify:
+		e.bossPulse(w)
+		el.enter(epAct, 0.4)
+	case mvUlt:
+		e.bossUltStrike(w)
+		el.enter(epAct, 0.3)
 	}
 }
 
@@ -436,7 +497,7 @@ func (e *Enemy) eliteAct(w *World, dt float64) {
 		if el.timer -= dt; el.timer > 0 {
 			return
 		}
-		el.enter(epRecover, el.cfg.Missiles.Recovery)
+		el.enter(epRecover, el.rec(el.cfg.Missiles.Recovery))
 	case mvGun:
 		if el.shots > 0 {
 			if el.shotT -= dt; el.shotT <= 0 {
@@ -446,7 +507,7 @@ func (e *Enemy) eliteAct(w *World, dt float64) {
 			}
 			return
 		}
-		el.enter(epRecover, el.cfg.Gun.Recovery)
+		el.enter(epRecover, el.rec(el.cfg.Gun.Recovery))
 	default:
 		if el.timer -= dt; el.timer > 0 {
 			return
@@ -455,10 +516,18 @@ func (e *Enemy) eliteAct(w *World, dt float64) {
 		switch el.move {
 		case mvSlash:
 			rec = el.cfg.Slash.Recovery
-		case mvDodgeAttack:
+		case mvDodgeAttack, mvGap:
 			rec = el.cfg.DodgeAttack.Recovery
+		case mvHole:
+			rec = el.boss.cfg.Hole.Recovery
+		case mvPush:
+			rec = el.boss.cfg.Push.Recovery
+		case mvNullify:
+			rec = el.boss.cfg.Nullify.Recovery
+		case mvUlt:
+			rec = el.boss.cfg.Ult.Recovery
 		}
-		el.enter(epRecover, rec)
+		el.enter(epRecover, el.rec(rec))
 	}
 }
 

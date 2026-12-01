@@ -29,10 +29,11 @@ type Balance struct {
 	Projectiles ProjectilesCfg `toml:"projectiles"`
 	Rooms       RoomsCfg       `toml:"rooms"`
 	Elites      ElitesCfg      `toml:"elites"`
+	Boss        BossCfg        `toml:"boss"`
 }
 
 // balanceSchema is the schema_version this build understands.
-const balanceSchema = 2
+const balanceSchema = 3
 
 type WorldCfg struct {
 	Gravity        float64 `toml:"gravity"`
@@ -229,14 +230,14 @@ type GravityCfg struct {
 }
 
 type TimeCfg struct {
-	Duration       float64 `toml:"duration"`
-	AppearTime     float64 `toml:"appear_time"`
-	StrikeTime     float64 `toml:"strike_time"`
-	HoldTime       float64 `toml:"hold_time"`
-	Damage         float64 `toml:"damage"`
-	Knockback      float64 `toml:"knockback"`
-	Lift           float64 `toml:"lift"`
-	Stun           float64 `toml:"stun"`
+	Duration   float64 `toml:"duration"`
+	AppearTime float64 `toml:"appear_time"`
+	StrikeTime float64 `toml:"strike_time"`
+	HoldTime   float64 `toml:"hold_time"`
+	Damage     float64 `toml:"damage"`
+	Knockback  float64 `toml:"knockback"`
+	Lift       float64 `toml:"lift"`
+	Stun       float64 `toml:"stun"`
 }
 
 type EnemiesCfg struct {
@@ -734,6 +735,7 @@ func (b *Balance) validate() []string {
 	for _, name := range []string{"duelist", "rocketeer", "gunner"} {
 		errs = append(errs, b.validateElite(name, windup, pos)...)
 	}
+	errs = append(errs, b.validateBoss(windup, pos, chance)...)
 	return errs
 }
 
@@ -872,4 +874,183 @@ type LaserCfg struct {
 	Bend         float64 `toml:"bend"`
 	AbsorbRadius float64 `toml:"absorb_radius"`
 	CoinDrain    float64 `toml:"coin_drain"`
+}
+
+// BossCfg is the boss: a cybernetic human with the hero's own powers (see boss.go).
+// He reuses the elite's sword, gun and missile moves and adds the gap close, the
+// gravity holes, the shove, the nullify pulse and the ultimate. Nothing here is
+// optional.
+type BossCfg struct {
+	Name      string  `toml:"name"`
+	Room      int     `toml:"room"` // the room that holds him instead of the usual enemies
+	HP        float64 `toml:"hp"`
+	Radius    float64 `toml:"radius"`
+	Height    float64 `toml:"height"`
+	MoveSpeed float64 `toml:"move_speed"`
+	KeepMin   float64 `toml:"keep_min"`
+	KeepMax   float64 `toml:"keep_max"`
+
+	Phase2HP    float64   `toml:"phase2_hp"`    // below this share of his health he speeds up
+	Phase2Speed float64   `toml:"phase2_speed"` // ... his pauses and cooldowns are this share as long
+	PlanPause   float64   `toml:"plan_pause"`   // rest between two plans
+	ChainWindup float64   `toml:"chain_windup"` // wind-up of the second and third hit of a chain
+	ChainGap    float64   `toml:"chain_gap"`    // pause between the moves of one plan
+	StunArmor   float64   `toml:"stun_armor"`   // hits that would stun him for less than this do not interrupt him
+	UltHP       []float64 `toml:"ult_hp"`       // he uses his ultimate each time his health falls below one of these
+
+	Weights  BossWeightsCfg `toml:"weights"`
+	Slash    SlashCfg       `toml:"slash"`
+	Gun      GunCfg         `toml:"gun"`
+	Missiles MissilesCfg    `toml:"missiles"`
+	GapClose GapCloseCfg    `toml:"gap_close"`
+	Hole     HoleCfg        `toml:"hole"`
+	Push     PushCfg        `toml:"push"`
+	Nullify  NullifyCfg     `toml:"nullify"`
+	Ult      BossUltCfg     `toml:"ult"`
+}
+
+// BossWeightsCfg is how likely each plan is when it is available.
+type BossWeightsCfg struct {
+	Blade   float64 `toml:"blade"`    // two sword hits, then a missile swarm
+	GunRush float64 `toml:"gun_rush"` // bullets, a gap close, then one to three sword hits
+	Hole    float64 `toml:"hole"`
+	Push    float64 `toml:"push"`
+	Nullify float64 `toml:"nullify"`
+}
+
+type GapCloseCfg struct {
+	TriggerDistance float64 `toml:"trigger_distance"` // farther than this for trigger_time and he closes in
+	TriggerTime     float64 `toml:"trigger_time"`
+	DashSpeed       float64 `toml:"dash_speed"`
+	DashStop        float64 `toml:"dash_stop"`
+	FollowWindup    float64 `toml:"follow_windup"` // the short beat between landing and the first hit
+	StrikeTime      float64 `toml:"strike_time"`
+	Damage          float64 `toml:"damage"`
+	Reach           float64 `toml:"reach"`
+	ArcDot          float64 `toml:"arc_dot"`
+	Recovery        float64 `toml:"recovery"`
+	Cooldown        float64 `toml:"cooldown"`
+}
+
+// HoleCfg is his gravity shift: a ball that opens into a black hole (pulls) or a
+// white hole (pushes). The hero's opposite hole cancels it.
+type HoleCfg struct {
+	Windup      float64 `toml:"windup"`
+	MinRange    float64 `toml:"min_range"`
+	MaxRange    float64 `toml:"max_range"`
+	FlightTime  float64 `toml:"flight_time"`
+	Life        float64 `toml:"life"`
+	PullSpeed   float64 `toml:"pull_speed"`  // the strongest drag on the hero, at the centre
+	CoreRadius  float64 `toml:"core_radius"` // damage inside this
+	CoreDamage  float64 `toml:"core_damage"` // per tick
+	CoreTick    float64 `toml:"core_tick"`
+	BlackChance float64 `toml:"black_chance"` // the rest are white holes
+	Recovery    float64 `toml:"recovery"`
+	Cooldown    float64 `toml:"cooldown"`
+}
+
+// PushCfg is his momentum shift. A push throws the hero away; a pull drags him in.
+// The hero's opposite Momentum cast, made shortly before it lands, cancels it.
+type PushCfg struct {
+	Windup        float64 `toml:"windup"`
+	Range         float64 `toml:"range"`
+	Speed         float64 `toml:"speed"`
+	Decay         float64 `toml:"decay"` // per second: the shove covers about speed / decay units
+	Damage        float64 `toml:"damage"`
+	WallDamage    float64 `toml:"wall_damage"`
+	WallSpeed     float64 `toml:"wall_speed"`
+	CounterWindow float64 `toml:"counter_window"`
+	PullChance    float64 `toml:"pull_chance"` // chance of a pull when the hero is farther than pull_from
+	PullFrom      float64 `toml:"pull_from"`
+	Stagger       float64 `toml:"stagger"` // how long a countered shove leaves him open
+	Recovery      float64 `toml:"recovery"`
+	Cooldown      float64 `toml:"cooldown"`
+}
+
+// NullifyCfg is the pulse that switches the hero's powers off.
+type NullifyCfg struct {
+	Windup     float64 `toml:"windup"`
+	RingSpeed  float64 `toml:"ring_speed"`
+	RingRadius float64 `toml:"ring_radius"`
+	Duration   float64 `toml:"duration"`
+	FirstDelay float64 `toml:"first_delay"`
+	Recovery   float64 `toml:"recovery"`
+	Cooldown   float64 `toml:"cooldown"`
+}
+
+// BossUltCfg is his 4D shift. Only the hero's own ultimate, cast during the
+// wind-up, stops it.
+type BossUltCfg struct {
+	Windup       float64 `toml:"windup"`
+	StrikeTime   float64 `toml:"strike_time"` // how long time is frozen
+	ImpactAt     float64 `toml:"impact_at"`   // when in that time the blows land
+	Damage       float64 `toml:"damage"`
+	ClashDamage  float64 `toml:"clash_damage"` // what he takes when the hero's ultimate meets his
+	ClashStagger float64 `toml:"clash_stagger"`
+	Recovery     float64 `toml:"recovery"`
+	Cooldown     float64 `toml:"cooldown"`
+}
+
+func (b *Balance) validateBoss(windup, pos func(string, float64), chance func(string, float64)) []string {
+	var errs []string
+	bad := func(format string, a ...any) { errs = append(errs, fmt.Sprintf(format, a...)) }
+	c := &b.Boss
+	if c.Room < 2 {
+		bad("boss.room = %d must be at least 2", c.Room)
+	}
+	pos("boss.hp", c.HP)
+	pos("boss.radius", c.Radius)
+	pos("boss.height", c.Height)
+	pos("boss.move_speed", c.MoveSpeed)
+	if c.KeepMax < c.KeepMin {
+		bad("boss.keep_max = %g is below keep_min = %g", c.KeepMax, c.KeepMin)
+	}
+	if c.Phase2HP <= 0 || c.Phase2HP >= 1 {
+		bad("boss.phase2_hp = %g must be between 0 and 1", c.Phase2HP)
+	}
+	if c.Phase2Speed <= 0 || c.Phase2Speed > 1 {
+		bad("boss.phase2_speed = %g must be above 0 and at most 1", c.Phase2Speed)
+	}
+	for _, h := range c.UltHP {
+		if h <= 0 || h >= 1 {
+			bad("boss.ult_hp has %g: each must be between 0 and 1", h)
+		}
+	}
+	windup("boss.chain_windup", c.ChainWindup)
+	windup("boss.slash.windup", c.Slash.Windup)
+	windup("boss.gun.windup", c.Gun.Windup)
+	windup("boss.missiles.windup", c.Missiles.Windup)
+	windup("boss.gap_close.follow_windup", c.GapClose.FollowWindup)
+	windup("boss.hole.windup", c.Hole.Windup)
+	windup("boss.push.windup", c.Push.Windup)
+	windup("boss.nullify.windup", c.Nullify.Windup)
+	windup("boss.ult.windup", c.Ult.Windup)
+	pos("boss.gap_close.dash_speed", c.GapClose.DashSpeed)
+	pos("boss.gap_close.trigger_time", c.GapClose.TriggerTime)
+	pos("boss.hole.flight_time", c.Hole.FlightTime)
+	pos("boss.hole.life", c.Hole.Life)
+	pos("boss.hole.core_tick", c.Hole.CoreTick)
+	pos("boss.push.speed", c.Push.Speed)
+	pos("boss.push.decay", c.Push.Decay)
+	pos("boss.push.counter_window", c.Push.CounterWindow)
+	pos("boss.nullify.ring_speed", c.Nullify.RingSpeed)
+	pos("boss.nullify.ring_radius", c.Nullify.RingRadius)
+	pos("boss.nullify.duration", c.Nullify.Duration)
+	pos("boss.ult.strike_time", c.Ult.StrikeTime)
+	chance("boss.hole.black_chance", c.Hole.BlackChance)
+	chance("boss.push.pull_chance", c.Push.PullChance)
+	if c.Gun.Burst < 1 {
+		bad("boss.gun.burst must be at least 1")
+	}
+	if c.Missiles.Count < 1 {
+		bad("boss.missiles.count must be at least 1")
+	}
+	if c.Ult.ImpactAt <= 0 || c.Ult.ImpactAt >= c.Ult.StrikeTime {
+		bad("boss.ult.impact_at = %g must be inside strike_time = %g", c.Ult.ImpactAt, c.Ult.StrikeTime)
+	}
+	w := c.Weights
+	if w.Blade+w.GunRush+w.Hole+w.Push+w.Nullify <= 0 {
+		bad("boss.weights must not all be zero")
+	}
+	return errs
 }

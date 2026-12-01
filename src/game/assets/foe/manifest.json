@@ -1,11 +1,11 @@
 {
- "frame": 135,
+ "frame": 133,
  "anchor": [
   58,
-  113.9
+  112.9
  ],
  "pixels_per_metre": 61.53846153846153,
- "hero_height_m": 1.82,
+ "hero_height_m": 1.83,
  "elevation_deg": 28,
  "view_metres": 2.6,
  "dirs": [
@@ -20,7 +20,7 @@
    "frames": 9,
    "fps": 24,
    "loop": false,
-   "contact": 0
+   "contact": 3
   },
   "Idle_Loop": {
    "frames": 31,

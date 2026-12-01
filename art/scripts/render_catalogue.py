@@ -4,6 +4,8 @@ Run headless (from the repo root):
 
     blender --background --python art/scripts/render_catalogue.py -- <hero.gltf> <animations.glb> <out_dir>
 
+Pass "self" for <animations.glb> when the model file carries its own clips.
+
 Output: <out_dir>/manifest.json and <out_dir>/<clip>/<dir>/<NNN>.png (transparent).
 
 The camera matches the game's view: orthographic, looking along +Y of the game
@@ -16,6 +18,8 @@ Safe to stop and re-run: frames that already exist are skipped.
 Optional environment variables:
     RENDER_CLIPS=Idle_Loop,Walk_Loop   render only these clips
     RENDER_TEX=path/to/body.png        replace the body's base-colour texture (a recolour, D-053)
+    RENDER_COLORS="outfit=0.2,0.2,0.3"  recolour materials by name (linear RGB, 0 to 1)
+    RENDER_OUTLINE=0.6,0.9,1.0         the outline colour (default: almost black)
 """
 import bpy, sys, os, json, math
 from mathutils import Vector
@@ -33,12 +37,18 @@ bpy.ops.wm.read_factory_settings(use_empty=True)
 
 # Import the animation file first, keep its clips, then drop its mannequin. The hero
 # then takes the free object name "Armature", which matches the action slots.
-bpy.ops.import_scene.gltf(filepath=anim_path)
+if anim_path != "self":  # "self": the model file carries its own clips (D-062)
+    bpy.ops.import_scene.gltf(filepath=anim_path)
+    for a in bpy.data.actions:
+        a.use_fake_user = True
+    for o in list(bpy.data.objects):
+        bpy.data.objects.remove(o, do_unlink=True)
+bpy.ops.import_scene.gltf(filepath=char_path)
 for a in bpy.data.actions:
     a.use_fake_user = True
-for o in list(bpy.data.objects):
-    bpy.data.objects.remove(o, do_unlink=True)
-bpy.ops.import_scene.gltf(filepath=char_path)
+for o in bpy.data.objects:  # a collision helper sphere some models ship with
+    if o.type == "MESH" and o.parent is None and o.name == "Icosphere":
+        o.hide_render = o.hide_viewport = True
 arm = next(o for o in bpy.data.objects if o.type == "ARMATURE")
 
 tex = os.environ.get("RENDER_TEX")
@@ -51,9 +61,23 @@ if tex:
                     n.image = img
                     print("body texture replaced by", tex)
 
+for spec in filter(None, os.environ.get("RENDER_COLORS", "").split(";")):
+    name, rgb = spec.split("=")
+    r, g, b = (float(v) for v in rgb.split(","))
+    for m in bpy.data.materials:
+        if m.name == name:
+            m.diffuse_color = (r, g, b, 1)
+            if m.node_tree:
+                for n in list(m.node_tree.nodes):
+                    if n.type == "BSDF_PRINCIPLED":
+                        n.inputs["Base Color"].default_value = (r, g, b, 1)
+                    elif n.type == "TEX_IMAGE":
+                        m.node_tree.nodes.remove(n)  # a flat colour: Workbench would paint a roughness map as colour
+            print("recoloured", name)
+
 # The hero's real height in metres, measured on the body mesh, so the game can scale
 # the sprite to its own hero height without guessing.
-body = [o for o in bpy.data.objects if o.type == "MESH" and o.name == "SuperHero_Male"]
+body = [o for o in bpy.data.objects if o.type == "MESH" and o.parent is not None and o.parent.type == "ARMATURE"]
 zs = [(o.matrix_world @ Vector(c)).z for o in body for c in o.bound_box]
 hero_height_m = max(zs) - min(zs)
 print("hero height (m):", hero_height_m)
@@ -72,7 +96,7 @@ sh = sc.display.shading
 sh.light = "STUDIO"
 sh.color_type = "TEXTURE"
 sh.show_object_outline = True
-sh.object_outline_color = (0.02, 0.02, 0.05)
+sh.object_outline_color = tuple(float(v) for v in os.environ.get("RENDER_OUTLINE", "0.02,0.02,0.05").split(","))
 sc.world = bpy.data.worlds.new("W")
 
 cam_data = bpy.data.cameras.new("Cam")

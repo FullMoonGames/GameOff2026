@@ -326,6 +326,7 @@ func (w *World) hasBlitzTargets() bool {
 // castTime: stop time and put a copy of the hero beside every enemy.
 func (w *World) castTime() {
 	h := w.Hero
+	w.clashBossUlt() // the boss's own ultimate, if it is winding up, meets this one
 	if h.Phased {
 		h.popOut(w) // leave a surface without the chain strike
 	}

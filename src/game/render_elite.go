@@ -14,6 +14,8 @@ func eliteColors(key string) (body, trim color.RGBA) {
 		return colPeach, colRed
 	case "gunner":
 		return colBlue, colTeal
+	case "boss":
+		return colMauve, colRed
 	}
 	return colRed, colYellow // duelist
 }
@@ -91,7 +93,7 @@ func (pn *painter) elite(e *Enemy) {
 	switch el.phase {
 	case epChase:
 		switch el.key {
-		case "duelist":
+		case "duelist", "boss":
 			a = lb(Vec3{dir.X * 12, dir.Y * 12, -4})
 			t := Vec3{dir.X * 16, dir.Y * 16, 44}
 			bladeTip = &t
@@ -109,6 +111,11 @@ func (pn *painter) elite(e *Enemy) {
 			bladeTip = &t
 		case mvGun:
 			aimAt(p)
+		case mvHole, mvPush, mvNullify, mvUlt:
+			// An arm comes up and the power gathers (the glow is drawn by bossWindupFX).
+			a = lb(Vec3{dir.X * 14, dir.Y * 14, 34 * p})
+			b = lb(Vec3{-dir.X * 8, -dir.Y * 8, 10 * p})
+			lean = -dir.X * 5 * p
 		case mvMissiles:
 			a = lb(Vec3{dir.X * 10, dir.Y * 10, 30 * p})
 			b = lb(Vec3{dir.X * 8, dir.Y * 8, 20 * p})
@@ -184,7 +191,7 @@ func (pn *painter) elite(e *Enemy) {
 	if el.immune > 0 { // untouchable: it flickers
 		body = mix(body, colWhite, 0.45+0.35*math.Sin(e.Walk*5))
 	}
-	sprite := pn.foeSprite(e, pos, toHero)
+	sprite := pn.bossSprite(e, pos, toHero) || pn.foeSprite(e, pos, toHero)
 	if !sprite {
 		pn.figure(figureSpec{pos: pos, height: e.Height, facing: toHero, walk: e.Walk, body: body, trim: trim,
 			squash: squash, flash: e.flash, lean: lean, handA: a, handB: b, gun: gun})

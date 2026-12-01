@@ -24,8 +24,15 @@ type World struct {
 	Floats  []*Floater
 	Shield  *Shield
 	Grav    *GravBall // the gravity shift's ball and field, nil otherwise
-	Key     *Key      // the key an elite dropped, lying in the room
-	HasKey  bool      // the hero holds this room's key
+
+	// The boss's powers in play (boss.go).
+	BossHole  *BossHole
+	BossPulse *NullPulse
+	BossUlt   *BossUlt
+	Victory   bool // the boss has fallen
+	Escaped   bool // the hero has walked out of the last room: the game is over, and won
+	Key       *Key // the key an elite dropped, lying in the room
+	HasKey    bool // the hero holds this room's key
 
 	AuraMeter float64 // 0 to aura.max: fills with combos, speeds up energy and ult, falls when hit
 
@@ -77,7 +84,7 @@ func (w *World) load(sd SaveData) {
 		w.Hero.Ult = max(0, min(bal.Hero.MaxUlt, sd.Ult))
 		w.Aura = sd.Aura
 	}
-	w.startRoom(max(1, sd.Room))
+	w.startRoom(max(1, min(sd.Room, bal.Boss.Room))) // nothing lies beyond the boss, whatever an old save says
 }
 
 func (w *World) Update(in Input) {
@@ -118,6 +125,10 @@ func (w *World) Update(in Input) {
 			w.Grav = nil
 		}
 	}
+	if edt > 0 {
+		w.updateBossPowers()
+	}
+	w.updateBossUlt()
 
 	for _, e := range w.Enemies {
 		e.Update(w, edt)
@@ -157,6 +168,7 @@ func (w *World) startRoom(n int) {
 	w.Projs = nil
 	w.Shield = nil
 	w.Grav = nil
+	w.BossHole, w.BossPulse, w.BossUlt = nil, nil, nil
 	w.banner(fmt.Sprintf("ROOM %d", n), 1.5)
 
 	// A few ordinary enemies and one elite that holds the key.
@@ -184,19 +196,25 @@ func (w *World) startRoom(n int) {
 		}
 		w.Enemies = append(w.Enemies, mk(Vec3{X: r.SpawnMargin, Y: 80}))
 	}
-	spawn(func(at Vec3) *Enemy { return newElite(r.EliteOrder[(n-1)%len(r.EliteOrder)], at, hpScale) })
-	for range melee {
-		spawn(func(at Vec3) *Enemy { return newEnemy(Melee, at, hpScale) })
-	}
-	for range ranged {
-		spawn(func(at Vec3) *Enemy { return newEnemy(Ranged, at, hpScale) })
-	}
-	// From a few rooms in, one enemy that throws bombs and one that fires a laser.
-	for range bombers {
-		spawn(func(at Vec3) *Enemy { return newEnemy(Bomber, at, hpScale) })
-	}
-	for range beamers {
-		spawn(func(at Vec3) *Enemy { return newEnemy(Beamer, at, hpScale) })
+	if n == bal.Boss.Room {
+		// The boss fights alone, and holds this room's key.
+		w.Enemies = append(w.Enemies, newBoss(Vec3{RoomW / 2, 130, 0}))
+		w.banner(bal.Boss.Name, 2.2)
+	} else {
+		spawn(func(at Vec3) *Enemy { return newElite(r.EliteOrder[(n-1)%len(r.EliteOrder)], at, hpScale) })
+		for range melee {
+			spawn(func(at Vec3) *Enemy { return newEnemy(Melee, at, hpScale) })
+		}
+		for range ranged {
+			spawn(func(at Vec3) *Enemy { return newEnemy(Ranged, at, hpScale) })
+		}
+		// From a few rooms in, one enemy that throws bombs and one that fires a laser.
+		for range bombers {
+			spawn(func(at Vec3) *Enemy { return newEnemy(Bomber, at, hpScale) })
+		}
+		for range beamers {
+			spawn(func(at Vec3) *Enemy { return newEnemy(Beamer, at, hpScale) })
+		}
 	}
 
 	h := w.Hero
@@ -343,6 +361,14 @@ func (w *World) hitEnemy(e *Enemy, dmg float64, knock Vec3, stun float64) {
 		e.dead = true
 		if e.el != nil && e.el.hasKey {
 			w.dropKey(e.Pos)
+		}
+		if e.isBoss() {
+			// His powers fade with him.
+			w.BossHole, w.BossPulse, w.BossUlt = nil, nil, nil
+			w.Hero.nullT = 0
+			w.Victory = true
+			w.banner("THE WARDEN FALLS", 3)
+			w.flashWith(0.6, 255, 255, 255)
 		}
 		w.burst(e.Center(), 24, colRed, 320, 4)
 		n += w.addAura(bal.Scoring.KillAura)

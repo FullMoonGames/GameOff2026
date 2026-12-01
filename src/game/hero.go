@@ -45,7 +45,13 @@ type Hero struct {
 	surfPos  Vec3
 
 	MomentumT float64 // thrown items are fast and piercing while > 0
-	ChargeT   float64 // kicks and throws hit harder for a while after leaving a surface
+
+	// The boss (boss.go).
+	nullT   float64 // powers 1 to 4 are switched off while > 0 (the ultimate stays)
+	shove   Vec3    // a push or pull: velocity that fades on its own
+	momAt   float64 // when the hero last cast Momentum, and whether it was a pull: what answers a shove
+	momPull bool
+	ChargeT float64 // kicks and throws hit harder for a while after leaving a surface
 
 	// The dash: a short lunge with no invulnerability, for repositioning.
 	dashT, dashCD, dashVis float64
@@ -65,7 +71,7 @@ type Hero struct {
 }
 
 func newHero() *Hero {
-	h := &Hero{HP: bal.Hero.MaxHP, Energy: bal.Hero.StartEnergy, Facing: Vec3{Y: 1}}
+	h := &Hero{HP: bal.Hero.MaxHP, Energy: bal.Hero.StartEnergy, Facing: Vec3{Y: 1}, momAt: -999}
 	h.Init(RoomW/2, RoomD*0.7, 0, 0, 0, 0)
 	h.Radius, h.Height = bal.Hero.Radius, bal.Hero.Height
 	h.ghost = h.Pos
@@ -89,6 +95,7 @@ func (h *Hero) Update(w *World, in Input) {
 	h.strikeVis = max(0, h.strikeVis-Dt)
 	h.MomentumT = max(0, h.MomentumT-Dt)
 	h.ChargeT = max(0, h.ChargeT-Dt)
+	h.nullT = max(0, h.nullT-Dt)
 	h.dashCD = max(0, h.dashCD-Dt)
 	h.dashVis = max(0, h.dashVis-Dt)
 	h.animT += Dt
@@ -122,6 +129,7 @@ func (h *Hero) Update(w *World, in Input) {
 		h.startDash(w, mx, my)
 	}
 	if h.Phased {
+		h.shove = Vec3{} // inside a surface nothing can throw him
 		h.slide(w, mx, my)
 	} else {
 		if h.dashT > 0 {
@@ -140,35 +148,51 @@ func (h *Hero) Update(w *World, in Input) {
 		if h.Pos.Z <= 0 {
 			h.Pos.Z, h.Vel.Z = 0, 0
 		}
+		if sp := h.shove.FlatLen(); sp > 0 {
+			h.Pos = h.Pos.Add(h.shove.Scale(Dt))
+			h.shove = h.shove.Scale(max(0, 1-bal.Boss.Push.Decay*Dt))
+			if h.shove.FlatLen() < 30 {
+				h.shove = Vec3{}
+			}
+		}
+		before := h.Pos
 		h.Pos.X = max(h.Radius, min(RoomW-h.Radius, h.Pos.X))
 		h.Pos.Y = max(h.Radius, min(RoomD-h.Radius, h.Pos.Y))
+		if sp := h.shove.FlatLen(); sp > bal.Boss.Push.WallSpeed && (h.Pos.X != before.X || h.Pos.Y != before.Y) {
+			// Thrown into the wall.
+			h.shove = Vec3{}
+			w.floatText(h.Pos.Add(Vec3{0, 0, 100}), "SLAMMED", colRed)
+			w.damageHero(bal.Boss.Push.WallDamage, before)
+		}
 		h.ghost = h.Pos
 		h.PhaseT = max(0, h.PhaseT-Dt/bal.Powers.Dimension.BlendTime)
 	}
 
 	if in.Dimension {
 		switch {
+		case h.Phased && !in.Modifier:
+			h.exitPhase(w) // leaving a surface is always allowed
+		case h.nulled(w):
 		case in.Modifier:
 			h.play(actSwipe)
 			h.shiftSpace(w, in)
-		case h.Phased:
-			h.exitPhase(w)
 		case w.spend(bal.Powers.Dimension.Cost):
 			h.play(actSwipe)
 			h.enterPhase(w, chooseSurface(in, h.Pos))
 		}
 	}
-	if in.Momentum {
+	if in.Momentum && !h.nulled(w) {
 		if w.spend(bal.Powers.Momentum.Cost) {
 			h.play(actShove)
+			h.momAt, h.momPull = w.T, in.Modifier // what answers a shove of the boss's
 			w.castMomentum(Vec3{X: mx, Y: my}.FlatNorm(), in.Modifier)
 		}
 	}
-	if in.Size && w.spend(bal.Powers.Size.Cost) {
+	if in.Size && !h.nulled(w) && w.spend(bal.Powers.Size.Cost) {
 		h.play(actCoin)
 		w.castSize(in)
 	}
-	if in.Force && w.spend(bal.Powers.Gravity.Cost) {
+	if in.Force && !h.nulled(w) && w.spend(bal.Powers.Gravity.Cost) {
 		h.play(actPoint)
 		// The held direction aims the ball; with none held it flies the way the hero faces.
 		w.castGravity(Vec3{X: mx, Y: my}.FlatNorm(), in.Modifier)
@@ -447,3 +471,14 @@ func (h *Hero) startDash(w *World, mx, my float64) {
 
 // Fill tops up the energy bars and the ult gauge (a developer shortcut).
 func (h *Hero) Fill() { h.Energy, h.Ult = bal.Hero.MaxEnergy, bal.Hero.MaxUlt }
+
+// nulled reports whether the boss has switched the hero's powers off, saying so
+// when a power is tried. The ultimate is not affected: it must always be there
+// to answer his.
+func (h *Hero) nulled(w *World) bool {
+	if h.nullT <= 0 {
+		return false
+	}
+	w.floatText(h.Pos.Add(Vec3{0, 0, 100}), "NULLIFIED", colRed)
+	return true
+}

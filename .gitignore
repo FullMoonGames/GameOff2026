@@ -10,3 +10,5 @@ art/work/
 art/render_hero/
 art/render_foe/
 art/render_drone/
+art/render_boss/
+dist/

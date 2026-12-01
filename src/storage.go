@@ -102,3 +102,13 @@ func (s *store) saveGame(sd game.SaveData) {
 }
 
 func clamp01(v float64) float64 { return max(0, min(1, v)) }
+
+// clearGame deletes the save: a finished game has nothing to continue.
+func (s *store) clearGame() {
+	if s.dir == "" {
+		return
+	}
+	if err := os.Remove(s.path("save.json")); err != nil && !errors.Is(err, os.ErrNotExist) {
+		log.Println("cannot clear save:", err)
+	}
+}

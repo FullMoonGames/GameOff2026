@@ -35,6 +35,17 @@ func (w *World) drawRoomHUD(dst *ebiten.Image) {
 			label += "  (guarding)"
 		}
 		DrawText(dst, label, ScreenW/2, y+bh+6, 1.2, colText, true)
+		// What the boss is doing, and what answers it.
+		if hint := w.BossHint(); hint != "" {
+			hc := colYellow
+			if w.BossUlt != nil && int(w.T*6)%2 == 0 {
+				hc = colWhite
+			}
+			DrawText(dst, hint, ScreenW/2, y+bh+30, 1.3, hc, true)
+		}
+	}
+	if w.Hero.nullT > 0 {
+		DrawText(dst, fmt.Sprintf("POWERS NULLIFIED  %.1f", w.Hero.nullT), ScreenW/2, 120, 1.6, colRed, true)
 	}
 
 	// The rooms: the one behind, this one and the next, joined by doors.
@@ -60,7 +71,11 @@ func (w *World) drawRoomHUD(dst *ebiten.Image) {
 	}
 	node(1, fmt.Sprintf("%d", w.Room), alpha(colYellow, 0.35), colYellow, true)
 	link(1, w.DoorOpen())
-	node(2, fmt.Sprintf("%d", w.Room+1), colBase, colSurface, false)
+	next := fmt.Sprintf("%d", w.Room+1)
+	if w.FinalRoom() {
+		next = "EXIT" // the boss's door leads out of the lab, not to another room
+	}
+	node(2, next, colBase, colSurface, false)
 	keyCol := colSurface
 	if w.HasKey {
 		keyCol = colYellow

@@ -18,6 +18,7 @@ const (
 	scPause
 	scSettings
 	scBindings
+	scCredits
 )
 
 // App is the Ebitengine game: it owns the scenes (main menu, play, pause,
@@ -41,6 +42,12 @@ type App struct {
 	mainMenu, pauseMenu, settingsMenu *listMenu
 	binds                             bindMenu
 	confirmNew                        bool
+
+	// The credits roll (credits.go), and the end of the run that starts it.
+	credBack   scene
+	credScroll float64
+	credFrames int
+	ended      bool // this run is over and won: the credits have been started
 
 	dbg debugState
 }
@@ -67,6 +74,7 @@ func (a *App) applyDisplay() { e.SetFullscreen(a.settings.Fullscreen) }
 // startRun begins (or resumes) a run at the given checkpoint.
 func (a *App) startRun(sd game.SaveData) {
 	a.world = game.NewWorldFrom(sd)
+	a.ended = false
 	a.world.OnSound = a.audio.Play
 	a.world.OnCheckpoint = func(sd game.SaveData) {
 		a.save, a.hasSave = sd, true
@@ -100,7 +108,7 @@ func slider(v float64) string {
 }
 
 func (a *App) buildMenus() {
-	a.mainMenu = &listMenu{title: "SHIFT", titleScale: 6, items: []menuItem{
+	a.mainMenu = &listMenu{title: "Death & Metal", titleScale: 6, items: []menuItem{
 		{
 			label: func() string {
 				if !a.hasSave {
@@ -128,6 +136,7 @@ func (a *App) buildMenus() {
 			},
 		},
 		{label: func() string { return "Settings" }, activate: func() { a.openSettings(scMenu) }},
+		{label: func() string { return "Credits" }, activate: func() { a.openCredits(scMenu) }},
 		{label: func() string { return "Quit" }, activate: func() { a.quit = true }},
 	}}
 
@@ -135,6 +144,7 @@ func (a *App) buildMenus() {
 		{label: func() string { return "Resume" }, activate: func() { a.scene = scPlay }},
 		{label: func() string { return "Restart room" }, activate: func() { a.world.RetryRoom(); a.scene = scPlay }},
 		{label: func() string { return "Settings" }, activate: func() { a.openSettings(scPause) }},
+		{label: func() string { return "Credits" }, activate: func() { a.openCredits(scPause) }},
 		{label: func() string { return "Main menu (progress is saved)" }, activate: func() {
 			a.scene, a.confirmNew = scMenu, false
 			a.mainMenu.cur = 0
@@ -189,6 +199,10 @@ func (a *App) Update() error {
 			break
 		}
 		a.world.Update(in)
+		// Walking out of the last room ends the game: the credits roll, then the menu.
+		if a.world.Escaped && !a.ended {
+			a.endRun()
+		}
 	case scPause:
 		if ui.Back || a.settings.Bindings.pressed(ActPause) {
 			a.scene = scPlay
@@ -207,6 +221,8 @@ func (a *App) Update() error {
 		if a.binds.update(a, ui) {
 			a.scene = scSettings
 		}
+	case scCredits:
+		a.updateCredits(ui)
 	}
 	if a.quit {
 		return e.Termination
@@ -220,10 +236,14 @@ func (a *App) Draw(screen *e.Image) {
 	case scMenu:
 		a.backdrop.DrawBackdrop(screen, t)
 		a.mainMenu.draw(screen, 80)
-		game.DrawText(screen, "Reality warper. Aura farmer.", game.ScreenW/2, 182, 1.5, colMuted, true)
 		a.hint(screen, "W/S or arrows: move    Enter: select    Esc: back")
+		game.DrawText(screen, "v"+version, 14, game.ScreenH-24, 1, colMuted, false)
 	case scPlay:
 		a.world.Draw(screen)
+	case scCredits:
+		a.backdrop.DrawBackdrop(screen, t) // the clean room, not the run: no HUD behind the text
+		vector.FillRect(screen, 0, 0, game.ScreenW, game.ScreenH, colCreditsShade, false)
+		a.drawCredits(screen)
 	case scPause:
 		a.world.Draw(screen)
 		vector.FillRect(screen, 0, 0, game.ScreenW, game.ScreenH, colDimmer, false)
@@ -252,4 +272,16 @@ func (a *App) hint(screen *e.Image, s string) {
 
 func (a *App) Layout(outsideWidth, outsideHeight int) (int, int) {
 	return game.ScreenW, game.ScreenH
+}
+
+// endRun is the end of the game: the hero has walked out of the last room. The
+// save is cleared (there is nothing to continue), the credits roll, and closing
+// them returns to the main menu.
+func (a *App) endRun() {
+	a.ended = true
+	a.store.clearGame()
+	a.save, a.hasSave = game.SaveData{}, false
+	a.confirmNew = false
+	a.mainMenu.cur = 0
+	a.openCredits(scMenu)
 }
